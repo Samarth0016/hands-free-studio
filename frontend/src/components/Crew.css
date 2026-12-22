@@ -1,0 +1,117 @@
+/* Phone first: the script runs down the page. From 700px it runs in two rows, from 1240px in one. */
+.crew-keys { padding-bottom: 14px; font-size: 1rem; }
+.crew { display: grid; gap: 4px; padding-top: 12px; }
+
+.member { display: flex; font-size: 0.9375rem; line-height: 1.35; }
+.member > button, .worker {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  align-content: start;
+  width: 100%;
+  padding: 10px 14px;
+  text-align: start;
+  background: var(--tone);
+  color: var(--on-tone);
+}
+.member > button { border: 0; border-radius: 6px; }
+
+/* Not reached yet: only a tint of the colour to come. */
+.member[data-status='idle'] > button, .worker[data-status='idle'] {
+  background: color-mix(in oklab, var(--tone) 17%, var(--ground));
+  color: var(--ink);
+}
+.member[data-status='failed'] > button, .worker[data-status='failed'] {
+  background: var(--danger-field);
+  color: var(--on-dark);
+}
+.member[data-status='waiting'] > button, .worker[data-status='waiting'] {
+  background: repeating-linear-gradient(
+    -45deg,
+    color-mix(in oklab, var(--tone) 34%, var(--ground)) 0 10px,
+    color-mix(in oklab, var(--tone) 20%, var(--ground)) 10px 20px
+  );
+  color: var(--ink);
+}
+
+/* Workers are one continuous line of machinery, not people you can pick. */
+.worker + .worker { margin-top: -4px; }
+
+.member-name { font-size: 1.1875rem; font-weight: 600; line-height: 1.25; }
+.member-status { display: flex; align-items: flex-start; gap: 5px; }
+.member-status .icon { margin-top: 0.17em; }
+.member-detail { grid-column: 1 / -1; }
+.member-role {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.member-prompt { display: none; }
+
+.agent > button:hover { box-shadow: inset 0 0 0 2px currentColor; }
+.agent > button[aria-pressed='true'] { box-shadow: inset 0 0 0 3px var(--ink), inset 0 0 0 5px var(--ground); }
+
+/* Whoever is working has a bar running along the foot of their tile. */
+.member[data-status='working'] > button, .worker[data-status='working'] { padding-bottom: 18px; overflow: hidden; }
+.member[data-status='working'] > button::after, .worker[data-status='working']::after {
+  content: '';
+  position: absolute;
+  inset: auto 14px 8px;
+  height: 3px;
+  background:
+    linear-gradient(currentColor, currentColor) 0 0 / 35% 100% no-repeat,
+    color-mix(in oklab, currentColor 25%, transparent);
+  animation: working 1.8s linear infinite;
+}
+@keyframes working {
+  from { background-position: -54% 0, 0 0; }
+  to { background-position: 154% 0, 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .member[data-status='working'] > button::after, .worker[data-status='working']::after {
+    background: currentColor;
+  }
+}
+
+@media (min-width: 700px) {
+  .crew { grid-template-columns: repeat(30, minmax(0, 1fr)); }
+  .agent { grid-column: span 5; }
+  .worker { grid-column: span 6; }
+  .worker + .worker { margin-top: 0; margin-inline-start: -4px; width: calc(100% + 4px); }
+  .member > button, .worker {
+    grid-template: auto auto 1fr auto / minmax(0, 1fr);
+    min-height: 9.5rem;
+    padding: 12px;
+  }
+  .worker { min-height: 7.5rem; }
+  .member-name { font-stretch: 92%; }
+  .member-status { gap: 3px; font-stretch: 84%; }
+  .member-detail { grid-column: auto; margin-top: 4px; align-self: start; }
+  .member-role { -webkit-line-clamp: 5; }
+  .member-prompt { display: flex; align-items: center; gap: 5px; grid-row: 4; padding-top: 8px; font-weight: 600; font-stretch: 88%; white-space: nowrap; }
+}
+
+@media (min-width: 1240px) {
+  .crew, .crew-keys { display: grid; grid-template-columns: repeat(6, minmax(0, 1.16fr)) 14px repeat(5, minmax(0, 1fr)); }
+  .crew-keys > :first-child { grid-column: 1 / span 6; }
+  .crew-keys > :last-child { grid-column: 8 / -1; }
+  .crew { gap: 0; padding-top: 0; }
+
+  .agent, .worker { grid-column: auto; }
+  .agent + .worker { grid-column: 8; }
+  .worker + .worker { margin-inline-start: 0; width: 100%; }
+  .member > button, .worker { min-height: 11rem; }
+
+  /* The working tile and the field above it are one pool of colour. The selected tile
+     does the same with the editor below it. */
+  .member > button, .worker { border-start-start-radius: 0; border-start-end-radius: 0; }
+  .agent { flex-direction: column; padding-inline-end: 4px; }
+  .agent > button { flex: 1; }
+  .agent::after { content: ''; height: 18px; }
+  .worker { margin-bottom: 18px; }
+  .agent:has([aria-pressed='true'])::after { background: var(--tone); }
+  .agent > button[aria-pressed='true'] { border-radius: 0; box-shadow: inset 0 0 0 3px var(--tone); }
+  .worker { padding-inline: 10px; }
+}

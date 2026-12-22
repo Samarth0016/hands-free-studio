@@ -1,0 +1,76 @@
+.videos { padding-block: 48px 8px; }
+
+.stories-made {
+  position: relative;
+  display: grid;
+  margin-top: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  gap: 40px 32px;
+}
+/* On a phone the stories are a shelf to swipe, with the next one peeking in. */
+@media (max-width: 699px) {
+  .stories-made {
+    grid: auto / auto-flow min(19.5rem, 84vw);
+    gap: 20px;
+    margin-inline: calc(-1 * clamp(16px, 3vw, 40px));
+    padding: 4px clamp(16px, 3vw, 40px) 12px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 16px;
+  }
+  .stories-made article { scroll-snap-align: start; }
+}
+
+.stories-made h3 { font-size: 1.3125rem; }
+.made-on { font-size: 0.9375rem; color: var(--ink-soft); }
+.parts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+
+.poster {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  /* The same tint as a crew member who hasn’t started: not there yet. */
+  background: color-mix(in oklab, var(--writer) 17%, var(--ground));
+}
+video.poster { background: #000; }
+.poster img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.poster-note { position: absolute; inset: auto 12px 12px; font-size: 0.9375rem; }
+.play {
+  position: absolute;
+  inset: auto auto 10px 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px 4px 10px;
+  border-radius: 99px;
+  background: #fff;
+  color: #14222b;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+button.poster:hover .play { background: #14222b; color: #fff; }
+
+.part-label { margin-top: 8px; line-height: 1.35; }
+.part-label strong { font-weight: 600; }
+.part-label span { color: var(--ink-soft); }
+.part-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+.stats { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 6px; }
+.stats div { display: flex; flex-direction: column-reverse; }
+.stats dt { font-size: 0.875rem; font-stretch: 88%; line-height: 1.2; color: var(--ink-soft); }
+.stats dd { font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.part-links { display: flex; flex-wrap: wrap; gap: 0 12px; }
+.part-links .icon { width: 0.8em; }
+.part-links a { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; font-weight: 550; }

@@ -1,0 +1,44 @@
+name: shorts-swarm
+
+x-backend: &backend
+  build:
+    context: ./backend
+    args:
+      REGISTRY: ${REGISTRY:-docker.io/library}
+  image: shorts-swarm-backend
+  env_file:
+    - path: .env
+      required: false
+  volumes:
+    - studio:/data
+
+services:
+  backend:
+    <<: *backend
+    environment:
+      DEMO: ${DEMO:-0}
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        REGISTRY: ${REGISTRY:-docker.io/library}
+    image: shorts-swarm-frontend
+    ports:
+      # This computer only. The page has no login, so don't open it to the network.
+      - "127.0.0.1:${PORT:-3000}:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  # One-time Google sign-in: docker compose run --rm --service-ports signin
+  signin:
+    <<: *backend
+    profiles: [setup]
+    command: python -m app.google_auth
+    ports:
+      - "127.0.0.1:8765:8765"
+
+volumes:
+  studio:

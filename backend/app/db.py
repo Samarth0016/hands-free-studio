@@ -1,0 +1,78 @@
+import json
+import sqlite3
+import threading
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS prompts (agent_id TEXT, version INTEGER, prompt TEXT, created_at TEXT, PRIMARY KEY (agent_id, version));
+CREATE TABLE IF NOT EXISTS runs (
+  id INTEGER PRIMARY KEY, date TEXT UNIQUE, status TEXT, attempt INTEGER DEFAULT 0, next_attempt_at TEXT,
+  error TEXT DEFAULT '', state TEXT DEFAULT '{}', started_at TEXT, finished_at TEXT);
+CREATE TABLE IF NOT EXISTS videos (
+  part_key TEXT PRIMARY KEY, run_id INTEGER, spec TEXT, status TEXT, result TEXT DEFAULT '{}',
+  drive_id TEXT DEFAULT '', drive_url TEXT DEFAULT '', youtube_id TEXT DEFAULT '', youtube_tried INTEGER DEFAULT 0,
+  in_sheet INTEGER DEFAULT 0, views INTEGER DEFAULT 0, likes INTEGER DEFAULT 0, comments INTEGER DEFAULT 0, created_at TEXT);
+CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, ts TEXT, agent TEXT, level TEXT, message TEXT);
+CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT);
+"""
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+class DB:
+    """One SQLite connection behind a lock. Workers write to it from threads."""
+
+    def __init__(self, path: Path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
+        self._con = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+        self._con.row_factory = sqlite3.Row
+        self._con.execute("PRAGMA journal_mode=WAL")
+        self._con.executescript(SCHEMA)
+
+    def all(self, sql: str, *args: Any) -> list[dict]:
+        with self._lock:
+            return [dict(r) for r in self._con.execute(sql, args).fetchall()]
+
+    def one(self, sql: str, *args: Any) -> dict | None:
+        rows = self.all(sql, *args)
+        return rows[0] if rows else None
+
+    def run(self, sql: str, *args: Any) -> None:
+        with self._lock:
+            self._con.execute(sql, args)
+
+    def update(self, table: str, key: str, key_value: Any, **fields: Any) -> None:
+        cols = ", ".join(f"{c} = ?" for c in fields)
+        self.run(f"UPDATE {table} SET {cols} WHERE {key} = ?", *fields.values(), key_value)
+
+    # --- small JSON values ---
+    def get(self, key: str, default: Any = None) -> Any:
+        row = self.one("SELECT value FROM kv WHERE key = ?", key)
+        return json.loads(row["value"]) if row else default
+
+    def set(self, key: str, value: Any) -> None:
+        self.run("INSERT INTO kv VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                 key, json.dumps(value, ensure_ascii=False))
+
+    # --- what the page shows ---
+    def event(self, agent: str, message: str, level: str = "info") -> None:
+        self.run("INSERT INTO events (ts, agent, level, message) VALUES (?, ?, ?, ?)", now_iso(), agent, level, message[:500])
+        self.run("DELETE FROM events WHERE id <= (SELECT MAX(id) FROM events) - 2000")
+
+    def crew(self, agent: str, status: str, detail: str = "") -> None:
+        with self._lock:
+            crew = self.get("crew", {})
+            old = crew.get(agent, {})
+            starting = status == "working" and old.get("status") != "working"
+            crew[agent] = {
+                "status": status,
+                "detail": detail[:200],
+                "started_at": now_iso() if starting else old.get("started_at"),
+                "finished_at": now_iso() if status in ("done", "failed") else None,
+            }
+            self.set("crew", crew)

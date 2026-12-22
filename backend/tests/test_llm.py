@@ -127,6 +127,13 @@ def test_gemini_waits_out_the_minute_limit_and_changes_model_at_the_daily_one():
     assert seen[-1]["model"] == "gemini-3.6-flash"
 
 
+def test_a_busy_gemini_model_is_left_for_the_next_one():
+    busy = 503, [{"error": {"code": 503, "message": "high demand"}}]
+    llm, seen, waits = gemini_with(busy, busy, busy, (200, GOOD))
+    assert asyncio.run(llm.ask("s", "t", Lessons)).next_experiment == "b"
+    assert [s["model"] for s in seen] == ["gemini-3.8-flash"] * 3 + ["gemini-3.6-flash"] and waits == [5, 10]
+
+
 def test_a_used_up_day_waits_for_the_next_one():
     llm, seen, _ = gemini_with(limit("PerDay"))
     for _ in range(2):

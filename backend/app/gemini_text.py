@@ -16,6 +16,8 @@ log = logging.getLogger(__name__)
 
 URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
 TRIES = 6
+BUSY_TRIES = 3  # "high demand" is common on the free tier, and another model is often free
+ROUNDS = 2
 MAX_WAIT = 65  # the free tier counts requests per minute
 
 
@@ -58,7 +60,7 @@ class Gemini:
         """The answer as JSON text. Every model has its own allowance, so the next one takes over when one is used up or down."""
         models = [m.strip() for m in (self.settings.gemini_fast_models if fast else self.settings.gemini_models).split(",") if m.strip()]
         problem: openai.APIError | None = None
-        for model in models:
+        for model in models * ROUNDS:
             if self.used_up.get(model, datetime.now().astimezone()) > datetime.now().astimezone():
                 continue
             try:
@@ -94,7 +96,7 @@ class Gemini:
                     raise SetupError("Gemini rejected the key. Check GEMINI_API_KEY in .env") from e
                 raise RuntimeError(f"Gemini refused the request: {' '.join(e.response.text.split())[:300]}") from e
             except (openai.RateLimitError, openai.InternalServerError, openai.APIConnectionError) as e:
-                daily = isinstance(e, openai.RateLimitError) and "PerDay" in e.response.text
-                if daily or attempt == TRIES - 1:
+                limited = isinstance(e, openai.RateLimitError)
+                if (limited and "PerDay" in e.response.text) or attempt + 1 >= (TRIES if limited else BUSY_TRIES):
                     raise
                 await self.sleep(_wait(e, attempt))

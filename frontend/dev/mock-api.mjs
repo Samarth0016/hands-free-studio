@@ -138,7 +138,7 @@ const freshPart = {
 
 function state() {
   const base = {
-    now: now(), timezone: 'Asia/Kolkata', demo: false, setup: setup(),
+    now: now(), timezone: 'Asia/Kolkata', demo: false, privacy: 'private', setup: setup(),
     schedule: {
       analytics: { time: '08:00', next: at(TOMORROW, '08:00'), last: at(TODAY, '08:00'), last_status: 'done' },
       production: { time: '09:00', next: at(TOMORROW, '09:00'), last: at(TODAY, '09:00'), last_status: null },
@@ -298,6 +298,16 @@ createServer(async (request, response) => {
   if (/^\/api\/media\/.+\.mp4$/.test(path)) return sendVideo(request, response)
   const image = /^\/api\/media\/(.+)\.jpg$/.exec(path)
   if (image) return send(response, 200, poster(image[1]), 'image/svg+xml')
+
+  if (path === '/api/runs' && request.method === 'POST') {
+    const { run: current, setup: needs } = state()
+    const missing = needs.filter((need) => need.required && !need.ok).map((need) => need.label)
+    if (missing.length) return send(response, 422, { detail: `Set up ${missing.join(', ')} first` })
+    if (current?.status === 'running') return send(response, 422, { detail: 'A video is already being made' })
+    scenario = 'early'
+    started = Date.now()
+    return send(response, 202, { started: true })
+  }
 
   const [, id, reset] = /^\/api\/prompts\/(\w+)(\/reset)?$/.exec(path) ?? []
   if (!prompts[id]) return send(response, 404, { detail: 'Not found' })

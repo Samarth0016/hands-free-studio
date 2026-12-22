@@ -1,5 +1,6 @@
 """Runs the two daily jobs without anyone's help: catches up after downtime, retries failures, waits out quotas."""
 import asyncio
+import contextlib
 import json
 import logging
 import shutil
@@ -35,10 +36,15 @@ def reached(moment: str | None) -> bool:
     return not moment or datetime.fromisoformat(moment) <= datetime.now().astimezone()
 
 
+class CantStart(Exception):
+    """Why the button can't start a video right now, in words for the page."""
+
+
 class Scheduler:
     def __init__(self, db: DB, settings: Settings):
         self.db, self.settings = db, settings
         self.llm, self.google = LLM(settings), Google(settings)
+        self.wake = asyncio.Event()
 
     async def forever(self) -> None:
         self.after_restart()
@@ -52,7 +58,29 @@ class Scheduler:
                 await self.tick()
             except Exception:
                 log.exception("Scheduler tick failed")
-            await asyncio.sleep(TICK_SECONDS)
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self.wake.wait(), TICK_SECONDS)
+            self.wake.clear()
+
+    def make_now(self) -> None:
+        """The button: a new story from script to YouTube, or another go at one that is paused."""
+        if missing := view.missing(self.settings):
+            raise CantStart(f"Set up {', '.join(missing)} first")
+        open_runs = self.db.all("SELECT status FROM runs WHERE status IN ('running', 'retrying', 'waiting')")
+        if any(r["status"] == "running" for r in open_runs):
+            raise CantStart("A video is already being made")
+        if open_runs:
+            self.db.run("UPDATE runs SET next_attempt_at = NULL WHERE status IN ('retrying', 'waiting')")
+        else:
+            self.new_run("button")
+        self.wake.set()
+
+    def new_run(self, kind: str) -> None:
+        today = datetime.now(self.settings.tz).date().isoformat()
+        self.db.run("INSERT INTO runs (date, status, started_at, kind) VALUES (?, 'running', ?, ?)", today, now_iso(), kind)
+        for member in [*AGENTS, *WORKERS]:
+            if member != "analyst":
+                self.db.crew(member, "idle")
 
     def after_restart(self) -> None:
         crew = self.db.get("crew", {})
@@ -64,22 +92,19 @@ class Scheduler:
         now = datetime.now(self.settings.tz)
         await self.analytics(now)
         today = now.date().isoformat()
-        for run in self.db.all("SELECT * FROM runs WHERE status IN ('running', 'retrying', 'waiting') ORDER BY date"):
+        for run in self.db.all("SELECT * FROM runs WHERE status IN ('running', 'retrying', 'waiting') ORDER BY id"):
             if run["date"] < today and "story" not in json.loads(run["state"]):
                 self.close(run, "A new day started before this run had a story")
             else:
                 await self.attempt(run)
         if self.production_due(now):
-            self.db.run("INSERT INTO runs (date, status, started_at) VALUES (?, 'retrying', ?)", today, now_iso())
-            for member in [*AGENTS, *WORKERS]:
-                if member != "analyst":
-                    self.db.crew(member, "idle")
-            await self.attempt(self.db.one("SELECT * FROM runs WHERE date = ?", today))
+            self.new_run("daily")
+            await self.attempt(self.db.one("SELECT * FROM runs WHERE kind = 'daily' AND date = ?", today))
 
     # --- production ---
 
     def production_due(self, now: datetime) -> bool:
-        if self.db.one("SELECT id FROM runs WHERE date = ?", now.date().isoformat()):
+        if self.db.one("SELECT id FROM runs WHERE kind = 'daily' AND date = ?", now.date().isoformat()):
             return False
         if self.settings.demo:
             return True

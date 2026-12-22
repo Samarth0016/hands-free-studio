@@ -1,6 +1,7 @@
 import { capitalise, clockTime, hindi, type Clock } from '../format'
 import type { Now } from '../headline'
 import type { AppState, Run, SetupItem } from '../types'
+import { MakeVideo } from './MakeVideo'
 import './NowPanel.css'
 
 interface Props {
@@ -8,9 +9,10 @@ interface Props {
   clock: Clock
   news: Now
   offline: boolean
+  refresh: () => void
 }
 
-export function NowPanel({ state, clock, news, offline }: Props) {
+export function NowPanel({ state, clock, news, offline, refresh }: Props) {
   const missing = state.setup.filter((item) => !item.ok)
   return (
     <div className="wrap now">
@@ -18,6 +20,7 @@ export function NowPanel({ state, clock, news, offline }: Props) {
         <h2 id="now-headline">{news.headline}</h2>
         <p className="visually-hidden" role="status">{offline ? '' : news.brief}</p>
         {news.notes.length > 0 && <p className="now-notes">{news.notes.join(' ')}</p>}
+        <MakeVideo state={state} offline={offline} refresh={refresh} />
         <Setup title="To fix" items={missing.filter((item) => item.required)} urgent />
         <Setup title="Optional, not set up" items={missing.filter((item) => !item.required)} />
       </section>

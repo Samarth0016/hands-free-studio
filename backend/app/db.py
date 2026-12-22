@@ -8,14 +8,28 @@ from typing import Any
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS prompts (agent_id TEXT, version INTEGER, prompt TEXT, created_at TEXT, PRIMARY KEY (agent_id, version));
 CREATE TABLE IF NOT EXISTS runs (
-  id INTEGER PRIMARY KEY, date TEXT UNIQUE, status TEXT, attempt INTEGER DEFAULT 0, next_attempt_at TEXT,
-  error TEXT DEFAULT '', state TEXT DEFAULT '{}', started_at TEXT, finished_at TEXT);
+  id INTEGER PRIMARY KEY, date TEXT, status TEXT, attempt INTEGER DEFAULT 0, next_attempt_at TEXT,
+  error TEXT DEFAULT '', state TEXT DEFAULT '{}', started_at TEXT, finished_at TEXT, kind TEXT DEFAULT 'daily');
 CREATE TABLE IF NOT EXISTS videos (
   part_key TEXT PRIMARY KEY, run_id INTEGER, spec TEXT, status TEXT, result TEXT DEFAULT '{}',
   drive_id TEXT DEFAULT '', drive_url TEXT DEFAULT '', youtube_id TEXT DEFAULT '', youtube_tried INTEGER DEFAULT 0,
   in_sheet INTEGER DEFAULT 0, views INTEGER DEFAULT 0, likes INTEGER DEFAULT 0, comments INTEGER DEFAULT 0, created_at TEXT);
 CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, ts TEXT, agent TEXT, level TEXT, message TEXT);
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT);
+"""
+
+
+# The first version allowed one run a day. The button adds more, so only the daily run stays unique.
+MANY_RUNS_A_DAY = """
+BEGIN;
+ALTER TABLE runs RENAME TO runs_old;
+CREATE TABLE runs (
+  id INTEGER PRIMARY KEY, date TEXT, status TEXT, attempt INTEGER DEFAULT 0, next_attempt_at TEXT,
+  error TEXT DEFAULT '', state TEXT DEFAULT '{}', started_at TEXT, finished_at TEXT, kind TEXT DEFAULT 'daily');
+INSERT INTO runs (id, date, status, attempt, next_attempt_at, error, state, started_at, finished_at)
+  SELECT id, date, status, attempt, next_attempt_at, error, state, started_at, finished_at FROM runs_old;
+DROP TABLE runs_old;
+COMMIT;
 """
 
 
@@ -33,6 +47,9 @@ class DB:
         self._con.row_factory = sqlite3.Row
         self._con.execute("PRAGMA journal_mode=WAL")
         self._con.executescript(SCHEMA)
+        if "kind" not in {c["name"] for c in self.all("PRAGMA table_info(runs)")}:
+            self._con.executescript(MANY_RUNS_A_DAY)
+        self.run("CREATE UNIQUE INDEX IF NOT EXISTS one_daily_run ON runs (date) WHERE kind = 'daily'")
 
     def all(self, sql: str, *args: Any) -> list[dict]:
         with self._lock:

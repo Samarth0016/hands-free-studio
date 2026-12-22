@@ -3,7 +3,8 @@
 A crew of AI agents makes one two-part Hindi 3D-animated story a day and uploads both parts to YouTube as private Shorts.
 It replaces the n8n workflows `AI youtube scriptwriter` and `YouTube Analytics Sync`.
 
-One page, no buttons to run anything. The only thing you can change is each agent's system prompt.
+One page. A story is made every day by itself, and **Make and upload a video** makes an extra one right away, from script to YouTube.
+The only thing you can change is each agent's system prompt.
 
 ## The crew
 
@@ -29,6 +30,14 @@ that makes sense, leave one emotion, and know who it will be sent to.
 - The Critic marks six things: hook, payoff, progress, heart, Hindi and sharing. The weakest one pulls the score down.
 - The Analyst compares watch percentage, shares, new followers, likes and comments across hook types and emotions, then suggests one
   experiment for the next story.
+
+## The button
+
+One press writes a new story, makes both parts and uploads them. It works at any time and does not replace the daily 9:00 AM story.
+One story is made at a time. When a run is paused or waiting to retry, the button says **Try again now** and carries on from where it stopped.
+
+Cloudflare's free pictures cover about two stories a day, so that is the daily one and one press. After that a run waits until the
+allowance renews at 5:30 AM India time, then carries on by itself.
 
 ## The Hindi voices
 
@@ -63,7 +72,8 @@ and carries on when you sign in again. Publish the consent screen to avoid that.
 - **A daily allowance or a sign-in runs out.** The run waits without using up an attempt.
 - **An upload is cut off.** The retry looks for the video first, so nothing is uploaded twice.
 
-Uploads stay private until you set `YOUTUBE_PRIVACY=public`. The page has no login, so it only opens on this computer.
+Uploads stay private until you set `YOUTUBE_PRIVACY=public`. The page has no login, so it only
+opens on this computer, and other websites can't press its buttons.
 
 ## Develop
 

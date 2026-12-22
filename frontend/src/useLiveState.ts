@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fetchState } from './api'
 import type { AppState } from './types'
 
@@ -6,11 +6,16 @@ const LIVE = 2_000
 const QUIET = 10_000
 const OFFLINE = 4_000
 
-export interface Live {
+interface Snapshot {
   state: AppState | null
   /** The backend's clock minus this device's clock, in ms. */
   skew: number
   offline: boolean
+}
+
+export interface Live extends Snapshot {
+  /** Asks the backend right now instead of at the next poll. */
+  refresh: () => void
 }
 
 const isBusy = (state: AppState) =>
@@ -18,7 +23,8 @@ const isBusy = (state: AppState) =>
 
 /** Polls /api/state: fast while something runs, slow otherwise, not at all while the tab is hidden. */
 export function useLiveState(): Live {
-  const [live, setLive] = useState<Live>({ state: null, skew: 0, offline: false })
+  const [live, setLive] = useState<Snapshot>({ state: null, skew: 0, offline: false })
+  const pollNow = useRef(() => {})
 
   useEffect(() => {
     let timer: number | undefined
@@ -50,6 +56,7 @@ export function useLiveState(): Live {
       current?.abort()
     }
 
+    pollNow.current = () => void poll()
     const onVisibility = () => (document.hidden ? stop() : void poll())
     document.addEventListener('visibilitychange', onVisibility)
     onVisibility()
@@ -59,5 +66,5 @@ export function useLiveState(): Live {
     }
   }, [])
 
-  return live
+  return { ...live, refresh: () => pollNow.current() }
 }

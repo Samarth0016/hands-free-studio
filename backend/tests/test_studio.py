@@ -1,6 +1,7 @@
 """Agents, scheduler and publishing against stand-ins for OpenAI, the renderer and Google."""
 import asyncio
 import json
+import sqlite3
 from datetime import datetime, timedelta
 
 import pytest
@@ -194,6 +195,52 @@ def test_sheet_from_n8n_keeps_its_columns(studio):
     assert studio.google.grid[0][:3] == ["Topic", "Views", "My notes"]
     assert studio.google.grid[1][:3] == ["Old topic", "15", "keep me"]
     assert "Old topic" in json.loads(studio.db.one("SELECT state FROM runs")["state"])["background"]["used_topics"]
+
+
+def test_the_button_makes_extra_videos(studio):
+    tick(studio)
+    studio.make_now()
+    with pytest.raises(scheduler.CantStart, match="already"):
+        studio.make_now()
+    run = tick(studio)
+    assert (run["kind"], run["status"]) == ("button", "done")
+    assert len(studio.google.youtube) == 4 and len({r["Part Key"] for r in sheet(studio)}) == 4
+    studio.make_now()
+    assert tick(studio)["id"] == 3 and len(set(studio.rendered)) == 6
+
+
+def test_the_button_does_not_replace_the_daily_video(studio):
+    studio.settings.production_time = "23:59:59.999999"
+    studio.make_now()
+    assert tick(studio)["kind"] == "button"
+    studio.settings.production_time = "00:00"
+    assert tick(studio)["kind"] == "daily"
+
+
+def test_the_button_tries_a_paused_run_again(studio):
+    studio.llm.fail[Scouting] = QuotaError("Limit", 600)
+    assert tick(studio)["status"] == "waiting"
+    studio.make_now()
+    assert tick(studio)["status"] == "done"
+    assert len(studio.db.all("SELECT id FROM runs")) == 1
+
+
+def test_the_button_explains_missing_setup(studio):
+    studio.settings.openai_api_key = ""
+    with pytest.raises(scheduler.CantStart, match="Set up OpenAI first"):
+        studio.make_now()
+
+
+def test_a_database_from_the_first_version_still_works(tmp_path):
+    con = sqlite3.connect(tmp_path / "old.db")
+    con.executescript("""CREATE TABLE runs (id INTEGER PRIMARY KEY, date TEXT UNIQUE, status TEXT, attempt INTEGER DEFAULT 0, next_attempt_at TEXT,
+        error TEXT DEFAULT '', state TEXT DEFAULT '{}', started_at TEXT, finished_at TEXT);
+        INSERT INTO runs (id, date, status) VALUES (7, '2026-12-22', 'done');""")
+    con.close()
+    for _ in range(2):
+        db = DB(tmp_path / "old.db")
+        assert [(r["id"], r["kind"], r["status"]) for r in db.all("SELECT * FROM runs")] == [(7, "daily", "done")]
+    db.run("INSERT INTO runs (date, status, kind) VALUES ('2026-12-22', 'running', 'button')")
 
 
 def test_retry_resumes_and_gives_up_after_three(studio):

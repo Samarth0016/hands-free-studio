@@ -161,7 +161,8 @@ class Google:
             self._upsert("Part Key", [self._sheet_row(spec, row)], only_new=("Views", "Likes", "Comments"))
             save(in_sheet=1)
         if not row["youtube_id"]:
-            youtube_id = self._to_youtube(spec, video, look_first=bool(row["youtube_tried"]), before=lambda: save(youtube_tried=1))
+            known = {r["youtube_id"] for r in db.all("SELECT youtube_id FROM videos WHERE youtube_id != ''")}
+            youtube_id = self._to_youtube(spec, video, look_first=bool(row["youtube_tried"]), known=known, before=lambda: save(youtube_tried=1))
             save(youtube_id=youtube_id)
             row["youtube_id"] = youtube_id
             db.event("uploader", f"Part {spec.part_number} is on YouTube as {self.settings.youtube_privacy}")
@@ -199,9 +200,9 @@ class Google:
         answer = self._send(made)
         return answer["id"], answer["webViewLink"]
 
-    def _to_youtube(self, spec: PartSpec, video: Path, look_first: bool, before) -> str:
+    def _to_youtube(self, spec: PartSpec, video: Path, look_first: bool, known: set[str], before) -> str:
         youtube = self._service("youtube", "v3")
-        if look_first and (existing := self._find_on_youtube(youtube, spec.title)):
+        if look_first and (existing := self._find_on_youtube(youtube, spec.title, known)):
             return existing
         before()
         request = youtube.videos().insert(
@@ -219,14 +220,15 @@ class Google:
         return self._send(request)["id"]
 
     @staticmethod
-    def _find_on_youtube(youtube, title: str) -> str | None:
+    def _find_on_youtube(youtube, title: str, known: set[str]) -> str | None:
         """An upload that was cut off may still have arrived, so look before sending it again."""
         channels = youtube.channels().list(part="contentDetails", mine=True).execute().get("items", [])
         if not channels:
             return None
         uploads = channels[0]["contentDetails"]["relatedPlaylists"]["uploads"]
         recent = youtube.playlistItems().list(part="snippet", playlistId=uploads, maxResults=25).execute().get("items", [])
-        return next((i["snippet"]["resourceId"]["videoId"] for i in recent if i["snippet"]["title"] == title), None)
+        found = [i["snippet"]["resourceId"]["videoId"] for i in recent if i["snippet"]["title"] == title]
+        return next((video for video in found if video not in known), None)
 
     @staticmethod
     def _send(request) -> dict:

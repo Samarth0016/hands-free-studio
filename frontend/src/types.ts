@@ -79,6 +79,8 @@ export interface AppState {
   now: string
   timezone: string
   demo: boolean
+  /** Who can see new uploads on YouTube. */
+  privacy: 'private' | 'unlisted' | 'public'
   setup: SetupItem[]
   schedule: { analytics: Call; production: Call }
   agents: CrewMember[]

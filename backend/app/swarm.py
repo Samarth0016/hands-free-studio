@@ -279,6 +279,8 @@ class Production:
     def specs(self) -> list[PartSpec]:
         story, listing = Story(**self.state["story"]), Listing(**self.state["listing"])
         slug = re.sub(r"[^a-z0-9]+", "-", story.series_title.lower()).strip("-")[:36].strip("-") or "hindi-story"
+        if self.run["kind"] == "button":  # a day can have several of these, and titles can repeat
+            slug += f"-{self.run['id']}"
         date = self.run["date"]
         specs = []
         for number, (part, info, shots) in enumerate(zip(story.parts, listing.parts, self.state["shots"], strict=True), 1):

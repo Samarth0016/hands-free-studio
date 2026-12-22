@@ -12,7 +12,7 @@ import { useLiveState } from './useLiveState'
 import { usePrompts } from './usePrompts'
 
 export default function App() {
-  const { state, skew, offline } = useLiveState()
+  const { state, skew, offline, refresh } = useLiveState()
   const prompts = usePrompts(offline)
   const [selected, setSelected] = useState('analyst')
   const now = useTicker() + skew
@@ -41,7 +41,7 @@ export default function App() {
     <>
       <header className="field" data-tone={news.tone}>
         <TopBar state={state} clock={clock} offline={offline} />
-        <NowPanel state={state} clock={clock} news={news} offline={offline} />
+        <NowPanel state={state} clock={clock} news={news} offline={offline} refresh={refresh} />
       </header>
       <main>
         <Crew

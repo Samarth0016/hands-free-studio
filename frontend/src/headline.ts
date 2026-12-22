@@ -38,7 +38,7 @@ export function describeNow(state: AppState, clock: Clock): Now {
       `${list(working.map((member) => member.name))} working`,
     )
   }
-  if (run?.status === 'running') return say('Between steps', [attempt], reached)
+  if (run?.status === 'running') return run.attempt ? say('Between steps', [attempt], reached) : say('Starting a new story', [], first)
   if (run?.status === 'retrying') {
     return say(retryAt ? `Trying again at ${retryAt}` : 'Trying again soon', [problem, attempt], reached)
   }

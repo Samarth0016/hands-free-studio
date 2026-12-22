@@ -3,15 +3,15 @@ import logging
 import re
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
 from . import prompts, view
 from .config import get_settings
 from .crew import AGENTS
 from .db import DB
-from .scheduler import Scheduler
+from .scheduler import CantStart, Scheduler
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -28,6 +28,14 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Shorts swarm", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def only_this_page(request: Request, call_next):
+    """There is no login, so another website open in the same browser must not be able to press the buttons."""
+    if request.method not in ("GET", "HEAD") and request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
+        return JSONResponse({"detail": "Only this page can do that"}, 403)
+    return await call_next(request)
 
 
 class PromptIn(BaseModel):
@@ -48,6 +56,15 @@ def health():
 @app.get("/api/state")
 def state():
     return view.state(db, settings)
+
+
+@app.post("/api/runs", status_code=202)
+async def make_now():
+    try:
+        scheduler.make_now()
+    except CantStart as e:
+        raise HTTPException(422, str(e)) from e
+    return {"started": True}
 
 
 @app.get("/api/prompts")

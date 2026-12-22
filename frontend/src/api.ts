@@ -19,10 +19,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 function readDetail(detail: unknown): string {
   if (typeof detail === 'string' && detail) return detail
   if (Array.isArray(detail) && typeof detail[0]?.msg === 'string') return detail[0].msg
-  return 'The backend did not accept this prompt.'
+  return 'The backend did not accept this.'
 }
 
 export const fetchState = (signal: AbortSignal) => request<AppState>('/api/state', { signal })
+
+/** Starts a new video from script to upload, or carries on with a paused one. */
+export const makeVideo = () => request<unknown>('/api/runs', { method: 'POST' })
 
 export const fetchPrompts = () => request<PromptItem[]>('/api/prompts')
 

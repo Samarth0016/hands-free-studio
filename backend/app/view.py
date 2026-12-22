@@ -76,22 +76,24 @@ def media_path(db: DB, part_key: str, kind: str) -> Path | None:
 def state(db: DB, settings: Settings) -> dict:
     now = datetime.now(settings.tz)
     today = now.date().isoformat()
-    run = db.one("SELECT * FROM runs ORDER BY date DESC LIMIT 1")
+    run = db.one("SELECT * FROM runs ORDER BY id DESC LIMIT 1")
+    daily = db.one("SELECT * FROM runs WHERE kind = 'daily' ORDER BY date DESC LIMIT 1")
     job = db.get("analytics", {})
     crew = db.get("crew", {})
     blank = {"status": "idle", "detail": "", "started_at": None, "finished_at": None}
     members = [(i, name, "agent", role) for i, (name, role, _) in AGENTS.items()]
     members += [(i, name, "worker", role) for i, (name, role) in WORKERS.items()]
-    last_status = {"done": "done", "failed": "failed", "waiting": "waiting"}.get(run["status"]) if run else None
+    last_status = {"done": "done", "failed": "failed", "waiting": "waiting"}.get(daily["status"]) if daily else None
     return {
-        "now": now.isoformat(timespec="seconds"), "timezone": settings.timezone, "demo": settings.demo, "setup": setup(settings),
+        "now": now.isoformat(timespec="seconds"), "timezone": settings.timezone, "demo": settings.demo, "privacy": settings.youtube_privacy,
+        "setup": setup(settings),
         "schedule": {
             "analytics": {
                 "time": settings.analytics_time, "last": job.get("last"), "last_status": job.get("status"),
                 "next": next_call(settings.analytics_time, now, job.get("date") == today and job.get("status") in ("done", "skipped"))},
             "production": {
-                "time": settings.production_time, "last": run["started_at"] if run else None, "last_status": last_status,
-                "next": next_call(settings.production_time, now, bool(run) and run["date"] == today)},
+                "time": settings.production_time, "last": daily["started_at"] if daily else None, "last_status": last_status,
+                "next": next_call(settings.production_time, now, bool(daily) and daily["date"] == today)},
         },
         "agents": [{"id": i, "name": n, "kind": k, "role": r, **(crew.get(i) or blank)} for i, n, k, r in members],
         "run": run_view(run, settings),

@@ -112,7 +112,7 @@ def _check(response: httpx.Response) -> str:
     if 4006 in codes or _ALLOWANCE.search(text):
         raise QuotaError("Today's free Cloudflare image allowance is used up", minutes_to_reset())
     if response.status_code in (401, 403) or 10000 in codes:
-        raise SetupError(f"Cloudflare refused the API token. It needs the Workers AI permission ({text})")
+        raise SetupError(f"Cloudflare refused the API token. It needs the Workers AI permission, and an IP filter on it must allow this computer ({text})")
     if codes & {7000, 7003}:
         raise SetupError(f"Cloudflare does not know this account. Check CLOUDFLARE_ACCOUNT_ID ({text})")
     return f"HTTP {response.status_code}, {text}"

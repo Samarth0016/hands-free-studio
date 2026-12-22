@@ -68,7 +68,8 @@ You need Docker Desktop.
 
 ## Go live
 
-1. Fill in the "needed" values in `.env`. The Cloudflare token needs the Workers AI permission.
+1. Fill in the "needed" values in `.env`. The Cloudflare token needs the Workers AI permission and no IP filter,
+   because the address of a home connection changes.
 2. In Google Cloud, turn on the YouTube Data and YouTube Analytics APIs. On the OAuth web client, add the redirect URI
    `http://localhost:8765/`.
 3. Set `DEMO=0`, then connect Google once and open the link it prints:

@@ -125,13 +125,13 @@ def test_a_cut_off_answer_is_asked_for_again(server):
 def test_the_next_model_takes_over_from_a_busy_one(server):
     server.answers = [failure(503), limit("PerMinute"), failure(503), (200, GOOD)]
     assert ask().next_experiment == "b"
-    assert [model for model, _ in server.seen] == ["gemini-3.8-flash"] * 3 + ["gemini-3.7-flash"] and len(server.waits) == 2
+    assert [model for model, _ in server.seen] == ["gemini-3.8-flash"] * 3 + ["gemini-3.6-flash"] and len(server.waits) == 2
 
 
 def test_a_used_up_model_is_left_at_once(server):
     server.answers = [limit("PerDay"), (200, GOOD)]
     assert ask().next_experiment == "b"
-    assert [model for model, _ in server.seen] == ["gemini-3.8-flash", "gemini-3.7-flash"] and not server.waits
+    assert [model for model, _ in server.seen] == ["gemini-3.8-flash", "gemini-3.6-flash"] and not server.waits
 
 
 @pytest.mark.parametrize(("answer", "error", "text", "calls"), [

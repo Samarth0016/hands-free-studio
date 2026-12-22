@@ -252,7 +252,7 @@ def test_clips_are_made_and_reused(settings, tmp_path):
     values, select = space.calls[0]
     assert select == {"api_name": "/image_to_video"}
     assert values["mode"] == "image-to-video" and values["num_frames"] == 89 and values["video_path"] is None
-    assert (values["width"], values["height"], values["frames_to_use"], values["randomize_seed"]) == (512, 896, 0, False)
+    assert (values["width"], values["height"], values["frames_to_use"], values["randomize_seed"]) == (512, 896, 9, False)
     animate(space, settings, tmp_path)
     assert len(space.calls) == 2
 

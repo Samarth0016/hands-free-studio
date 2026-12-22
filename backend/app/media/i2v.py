@@ -102,7 +102,7 @@ def build_arguments(parameters: list[dict[str, Any]], image: Any, prompt: str, s
     """Match inputs by name, because the Space has changed its inputs before."""
     frames = min(MAX_FRAMES, max(25, 8 * round(seconds * FPS / 8) + 1))
     rules: list[tuple[str, Any]] = [  # first match wins, so the narrow names come first
-        ("frames to use", 0), ("negative", NEGATIVE), ("prompt", prompt), ("randomize", False), ("seed", random.randrange(2**31)),
+        ("frames to use", 9), ("negative", NEGATIVE), ("prompt", prompt), ("randomize", False), ("seed", random.randrange(2**31)),
         ("mode", "image-to-video"), ("height", HEIGHT), ("width", WIDTH), ("guidance", 1.0), ("texture", False),
         ("num frames", frames), ("number of frames", frames), ("duration", round(min(frames / FPS, 8.5), 1)),
         ("steps", 8), ("image", image), ("video", None),

@@ -121,6 +121,8 @@ class Production:
         count = self.settings.writer_count
         self.db.crew("scout", "working", "Reading today's animation news")
         headlines = await asyncio.to_thread(trends.headlines, self.settings)
+        if headlines == trends.FALLBACK and not self.settings.demo:
+            self.db.event("scout", "The anime news feed could not be read, so the Scout works without headlines", "warn")
         used, top = await asyncio.to_thread(self.google.history, self.db)
         background = {"used_topics": used, "top_performers": top, "lessons": self.db.get("lessons", "No lessons yet.")}
         self.db.crew("scout", "working", f"Looking for {count} story angles")

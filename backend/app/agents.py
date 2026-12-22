@@ -24,7 +24,7 @@ from .errors import QuotaError, SetupError
 
 T = TypeVar("T", bound=BaseModel)
 TRIES = 3
-TIMEOUT = 180
+TIMEOUT = 300  # seconds; a free Gemini model can take three minutes for one story
 
 
 class BadOutput(ValueError):

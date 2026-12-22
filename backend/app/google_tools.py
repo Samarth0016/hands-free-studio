@@ -1,5 +1,6 @@
 """Drive, Sheets and YouTube. Every write can be repeated safely: a retry finds what was already uploaded."""
 import json
+import logging
 from pathlib import Path
 
 from google.auth.exceptions import RefreshError
@@ -14,6 +15,7 @@ from .db import DB, now_iso
 from .errors import QuotaError, SetupError
 from .schemas import PartSpec, RenderResult
 
+log = logging.getLogger(__name__)
 SIGN_IN = "docker compose run --rm --service-ports signin"
 NO_TOPICS, NO_NUMBERS = "None yet.", "No numbers yet."
 QUOTA_REASONS = {"quotaExceeded", "dailyLimitExceeded", "uploadLimitExceeded", "rateLimitExceeded", "userRateLimitExceeded"}
@@ -22,7 +24,7 @@ QUOTA_REASONS = {"quotaExceeded", "dailyLimitExceeded", "uploadLimitExceeded", "
 def scopes(settings: Settings) -> list[str]:
     # drive.file only reaches files this app made. A folder the owner chose needs the full scope.
     drive = "drive.file" if settings.google_drive_folder_id == "root" else "drive"
-    return [f"https://www.googleapis.com/auth/{s}" for s in (drive, "spreadsheets", "youtube.upload", "youtube.readonly")]
+    return [f"https://www.googleapis.com/auth/{s}" for s in (drive, "spreadsheets", "youtube.upload", "youtube.readonly", "yt-analytics.readonly")]
 
 
 def column(index: int) -> str:
@@ -42,7 +44,7 @@ def explain(error: HttpError) -> Exception:
     if reason in QUOTA_REASONS:
         return QuotaError(f"Google says a daily limit is reached ({reason})", wait_minutes=180)
     if reason in {"accessNotConfigured", "SERVICE_DISABLED"} or "has not been used in project" in str(error):
-        return SetupError("Turn on the YouTube Data, Drive and Sheets APIs in the Google Cloud project")
+        return SetupError("Turn on the YouTube Data, YouTube Analytics, Drive and Sheets APIs in the Google Cloud project")
     if reason == "youtubeSignupRequired":
         return SetupError("The Google account that signed in has no YouTube channel")
     if error.resp.status in (401, 403):
@@ -174,7 +176,8 @@ class Google:
         return {
             "Date": now_iso(), "Part Key": spec.part_key, "Series ID": spec.series_id, "Part Number": spec.part_number,
             "Total Parts": spec.total_parts, "Topic": spec.topic, "Title": spec.title, "Hook": spec.hook,
-            "Core Message": spec.core_message, "Moral Line": spec.moral_line,
+            "Core Message": spec.core_message, "Moral Line": spec.moral_line, "Hook Type": spec.hook_type, "Emotion": spec.emotion,
+            "Share With": spec.share_with, "Expectation": spec.expectation, "Payoff": spec.payoff,
             "Script": " ".join(f"{d.speaker}: {d.display}" for d in spec.dialogue),
             "Character Sheet": " | ".join(f"{c.key.upper()}: {c.appearance}" for c in spec.characters),
             "Visual Instructions": " | ".join(f"Shot {i} ({s.camera_mood}): {s.image_prompt}" for i, s in enumerate(spec.shots, 1)),
@@ -250,5 +253,23 @@ class Google:
                 views, likes, comments = (int(stats.get(k, 0)) for k in ("viewCount", "likeCount", "commentCount"))
                 numbers.append({"YouTube Video ID": item["id"], "Views": views, "Likes": likes, "Comments": comments, "Last Checked": now_iso()})
                 db.update("videos", "youtube_id", item["id"], views=views, likes=likes, comments=comments)
+        watching = self._watching(ids)
+        numbers = [{**n, **watching.get(n["YouTube Video ID"], {})} for n in numbers]
         self._upsert("YouTube Video ID", numbers)
         return [{**videos[n["YouTube Video ID"]], **n} for n in numbers]
+
+    def _watching(self, ids: list[str]) -> dict[str, dict]:
+        """How much people watched, shared and followed. Extra insight only: without it the plain numbers still count."""
+        names = {"views": "", "averageViewPercentage": "Watched %", "shares": "Shares", "subscribersGained": "New Followers"}
+        found: dict[str, dict] = {}
+        try:
+            reports = self._service("youtubeAnalytics", "v2").reports()
+            for start in range(0, len(ids), 200):
+                answer = reports.query(
+                    ids="channel==MINE", startDate="2020-01-01", endDate=now_iso()[:10], dimensions="video",
+                    metrics=",".join(names), filters="video==" + ",".join(ids[start:start + 200]), sort="-views", maxResults=200).execute()
+                for video, *values in answer.get("rows", []):
+                    found[video] = {name: value for name, value in zip(names.values(), values, strict=True) if name}
+        except Exception as e:
+            log.warning("YouTube Analytics gave no watch numbers: %s", e)
+        return found

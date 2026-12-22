@@ -10,7 +10,10 @@ L = Line
 
 def _story(title: str, topic: str, message: str) -> Story:
     return Story(
-        series_title=title, topic=topic, core_message=message,
+        expectation="The father walked out on them", payoff="He was waiting behind an unlocked door", emotion="tender regret",
+        share_with="The person you still owe an apology",
+        hook_options=["Yeh chitthi bees saal pehle likhi gayi thi", "Maa ne ek chitthi chhupayi thi", "Papa kabhi gaye hi nahi the"],
+        hook_type="mid_crisis", series_title=title, topic=topic, core_message=message,
         characters=[
             Character(key="aarav", appearance="24, warm brown skin, messy black hair, mustard hoodie, blue jeans, old brass key"),
             Character(key="meera", appearance="52, warm brown skin, greying bun, teal cotton saree, thin round glasses"),
@@ -40,6 +43,7 @@ STORIES = [
 ]
 MOODS = ["punch_in", "drift", "dolly_in", "tilt_up", "shake_impact", "pull_out", "pan_reveal", "dolly_in"]
 CAST = [["aarav"], ["meera"], [], ["aarav", "meera"], ["meera"], ["aarav"], ["aarav", "meera"], []]
+MARKS = ("hook", "payoff", "progress", "heart", "hindi", "sharing")
 _next = 0
 
 
@@ -48,7 +52,8 @@ def fake_answer(shape: type, task: str):
     if shape is Scouting:
         _next = 0
         return Scouting(angles=[
-            Angle(premise=s.topic, human_truth=s.core_message, setting="A rainy old city lane", vibe="quiet mystery") for s in STORIES])
+            Angle(premise=s.topic, human_truth=s.core_message, expectation=s.expectation, payoff=s.payoff, emotion=s.emotion,
+                  share_with=s.share_with, setting="A rainy old city lane", vibe="quiet mystery") for s in STORIES])
     if shape is Story:
         if task.startswith("Rewrite"):
             return STORIES[0].model_copy(deep=True)
@@ -58,7 +63,7 @@ def fake_answer(shape: type, task: str):
         count = len(re.findall(r"^### Story \d+", task, re.M))
         scores = [8.7] if count == 1 else [7.6, 6.8, 7.1]
         return Review(verdicts=[
-            Verdict(story_index=i, score=scores[i % 3], safe_to_publish=True, strengths="Clear human truth",
+            Verdict(story_index=i, **dict.fromkeys(MARKS, scores[i % 3]), safe_to_publish=True, strengths="Clear human truth",
                     fixes=["Part 1, turn 2: let her fear show before she speaks"]) for i in range(count)])
     if shape is ShotList:
         turns = len(set(re.findall(r"^Turn (\d+) \|", task.rsplit("one for each turn:", 1)[-1], re.M)))

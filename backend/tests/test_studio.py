@@ -11,7 +11,7 @@ from app.demo import fake_answer
 from app.errors import QuotaError, SetupError
 from app.google_tools import Google, column
 from app.llm import BadOutput
-from app.schemas import RenderResult, Review, Scouting, ShotList, Story
+from app.schemas import RenderResult, Review, Scouting, ShotList, Story, Verdict
 
 
 class FakeCall:
@@ -94,6 +94,12 @@ class FakeGoogle(Google):
                     return {"id": new}
                 return FakeCall(go)
 
+            def reports(self): return self
+
+            def query(self, metrics, filters, **_):
+                assert metrics == "views,averageViewPercentage,shares,subscribersGained"
+                return FakeCall({"rows": [[i, 120, 71.5, 6, 2] for i in filters.removeprefix("video==").split(",")]})
+
             def list(self, part, id=None, **_):
                 if part == "contentDetails":
                     return FakeCall({"items": [{"contentDetails": {"relatedPlaylists": {"uploads": "U"}}}]})
@@ -103,6 +109,8 @@ class FakeGoogle(Google):
                 return FakeCall({"items": [{"id": i, "statistics": {"viewCount": "120", "likeCount": "9"}} for i in id.split(",")]})
         return Tube()
 
+    _youtubeAnalytics = _youtube
+
 
 class FakeLLM:
     def __init__(self):
@@ -110,6 +118,7 @@ class FakeLLM:
 
     async def ask(self, system, task, shape, check=None, fast=False):
         self.calls.append((shape, system))
+        self.last_task = task
         if shape in self.fail:
             raise self.fail.pop(shape)
         answer = fake_answer(shape, task)
@@ -171,6 +180,9 @@ def test_numbers_reach_the_sheet_and_the_analyst(studio):
     tick(studio)
     studio.db.set("analytics", {})
     tick(studio)
+    row = sheet(studio)[0]
+    assert row["Hook Type"] == "mid_crisis" and row["Share With"] and row["Watched %"] == 71.5 and row["Shares"] == 6
+    assert "71.5 average percent watched, 6 shares" in studio.llm.last_task and "hook (mid_crisis)" in studio.llm.last_task
     assert sheet(studio)[0]["Views"] == 120 and sheet(studio)[0]["Likes"] == 9 and sheet(studio)[0]["Comments"] == 0
     assert "Try next" in studio.db.get("lessons")
     assert view.state(studio.db, studio.settings)["videos"][0]["views"] == 120
@@ -282,11 +294,20 @@ def test_story_rules():
         lambda s: s.parts.pop(),
         lambda s: setattr(s.parts[0].dialogue[0], "line", "Only Latin"),
         lambda s: setattr(s.parts[0].dialogue[0], "speaker", "STRANGER"),
+        lambda s: setattr(s.parts[0].dialogue[0], "line", "मेरे पास 20 रुपये हैं"),
+        lambda s: setattr(s.parts[0].dialogue[0], "voice_role", "villain"),
+        lambda s: [setattr(d, "voice_role", "hero") for p in s.parts for d in p.dialogue],
     ):
         story = good.model_copy(deep=True)
         spoil(story)
         with pytest.raises(BadOutput):
             swarm.check_story(story)
+
+
+def test_one_weak_mark_pulls_the_score_down():
+    marks = {"hook": 9, "payoff": 9, "progress": 9, "heart": 9, "hindi": 9, "sharing": 4}
+    verdict = Verdict(story_index=0, **marks, safe_to_publish=True, strengths="", fixes=[])
+    assert verdict.score == 6.9 and swarm.weakest(verdict) == "sharing"
 
 
 def test_titles_fit_youtube():

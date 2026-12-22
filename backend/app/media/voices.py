@@ -1,19 +1,15 @@
 """Voice worker: spoken lines, synthesised ambience and the mastered audio track."""
-import json
 import re
-import threading
 import wave
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
-import httpx
 import numpy as np
 
 from ..config import Settings
 from ..schemas import Line, PartSpec
-from . import demo, ffmpeg, files
+from . import demo, ffmpeg, files, gemini_voice, kokoro_voice
 
 Emit = Callable[[str, str, str], None]
 
@@ -21,49 +17,49 @@ RATE = 48_000
 LEAD_IN = 0.15
 CARD_SECONDS = 2.6
 CARD_DELAY = 0.3
-VOICE_URL = "https://huggingface.co/rhasspy/piper-voices/resolve/main/hi/hi_IN/{name}/medium/{file}"
 SHOCK_EMOTIONS = {"shocked", "twist"}
 HOPEFUL_EMOTIONS = {"hopeful", "realization", "resolved", "calm", "emotional"}
 
 
 @dataclass(frozen=True)
 class RoleVoice:
-    name: str
-    semitones: float = 0.0
-    pace: float = 1.0
+    """Built-in voice, as a blend of Kokoro speakers. Blending gives a new voice without the damage of pitch shifting."""
+    blend: dict[str, float]
+    pace: float = 1.0  # above 1 is slower
     echo: str = ""
+    gemini: str = ""
 
 
 ROLES: dict[str, RoleVoice] = {
-    "narrator": RoleVoice("pratham"),
-    "elder": RoleVoice("pratham", -1.6, 1.12),
-    "villain": RoleVoice("pratham", -2.8, 1.05),
-    "spirit": RoleVoice("pratham", -1.2, 1.08, "0.8:0.7:70|140:0.28|0.16"),
-    "male": RoleVoice("rohan"),
-    "hero": RoleVoice("rohan", -0.5, 0.98),
-    "female": RoleVoice("priyamvada"),
-    "heroine": RoleVoice("priyamvada", 0.5, 0.98),
-    "mystery_female": RoleVoice("priyamvada", -1.0, 1.08),
-    "spirit_female": RoleVoice("priyamvada", 0.8, 1.1, "0.8:0.7:80|160:0.3|0.18"),
+    "narrator": RoleVoice({"hm_psi": 1}, gemini="Charon"),
+    "elder": RoleVoice({"hm_psi": 0.6, "bm_george": 0.4}, 1.1, gemini="Schedar"),
+    "villain": RoleVoice({"hm_omega": 0.6, "am_onyx": 0.4}, 1.06, gemini="Algenib"),
+    "spirit": RoleVoice({"hm_psi": 1}, 1.08, "0.8:0.7:70|140:0.28|0.16", gemini="Enceladus"),
+    "male": RoleVoice({"hm_omega": 0.65, "am_michael": 0.35}, gemini="Iapetus"),
+    "hero": RoleVoice({"hm_omega": 1}, gemini="Puck"),
+    "female": RoleVoice({"hf_beta": 1}, gemini="Sulafat"),
+    "heroine": RoleVoice({"hf_alpha": 1}, gemini="Leda"),
+    "mystery_female": RoleVoice({"hf_beta": 0.65, "af_nicole": 0.35}, 1.05, gemini="Vindemiatrix"),
+    "spirit_female": RoleVoice({"hf_alpha": 1}, 1.08, "0.8:0.7:80|160:0.3|0.18", gemini="Achernar"),
 }
 
-# pace multiplier (above 1 is slower), semitones, level
-EMOTIONS: dict[str, tuple[float, float, float]] = {
-    "neutral": (1.0, 0.0, 1.0),
-    "calm": (1.05, -0.2, 0.95),
-    "suspense": (1.08, -0.4, 0.95),
-    "mystery": (1.08, -0.4, 0.95),
-    "whisper": (1.1, -0.3, 0.72),
-    "sad": (1.12, -0.6, 0.9),
-    "emotional": (1.06, 0.1, 0.97),
-    "shocked": (0.95, 0.8, 1.08),
-    "twist": (1.04, -0.6, 1.05),
-    "angry": (0.93, 0.3, 1.1),
-    "excited": (0.92, 0.6, 1.05),
-    "scared": (0.95, 0.6, 1.0),
-    "hopeful": (1.0, 0.3, 1.0),
-    "realization": (1.05, 0.1, 1.0),
-    "resolved": (1.04, 0.0, 1.0),
+# pace (above 1 is slower), level, and how an acting voice should say it
+EMOTIONS: dict[str, tuple[float, float, str]] = {
+    "neutral": (1.0, 1.0, "natural and conversational"),
+    "calm": (1.05, 0.95, "calm and gentle"),
+    "suspense": (1.06, 0.95, "low and tense, holding something back"),
+    "mystery": (1.06, 0.95, "quiet and intriguing"),
+    "whisper": (1.08, 0.75, "a close whisper"),
+    "sad": (1.08, 0.92, "sad, voice heavy"),
+    "emotional": (1.05, 0.97, "full of feeling, close to tears"),
+    "shocked": (0.97, 1.06, "shocked, breath caught"),
+    "twist": (1.04, 1.04, "slow and weighty, revealing a secret"),
+    "angry": (0.95, 1.08, "angry but controlled"),
+    "excited": (0.94, 1.05, "excited and quick"),
+    "scared": (0.97, 1.0, "frightened and urgent"),
+    "hopeful": (1.0, 1.0, "warm and hopeful"),
+    "realization": (1.05, 1.0, "slowly understanding"),
+    "resolved": (1.04, 1.0, "at peace, warm"),
 }
 
 
@@ -80,79 +76,20 @@ class AudioTrack:
     duration: float
 
 
-# --- voice models ---
-_voices: dict[Path, Any] = {}
-_voices_lock = threading.Lock()
-
-
-def _model_file(name: str) -> str:
-    return f"hi_IN-{name}-medium.onnx"
-
-
-def ensure_voices(settings: Settings, client: httpx.Client | None = None) -> None:
-    """Download any missing voice file. Safe to call at startup and before every render."""
-    wanted = [(name, _model_file(name) + suffix) for name in sorted({r.name for r in ROLES.values()}) for suffix in (".json", "")]
-    with _voices_lock:
-        missing = [(name, file) for name, file in wanted if not (settings.voices_dir / file).exists()]
-        if not missing:
-            return
-        own_client = client or httpx.Client(follow_redirects=True, timeout=httpx.Timeout(60, connect=20))
-        try:
-            for name, file in missing:
-                _download(own_client, VOICE_URL.format(name=name, file=file), settings.voices_dir / file)
-        finally:
-            if client is None:
-                own_client.close()
-
-
-def _download(client: httpx.Client, url: str, target: Path) -> None:
-    try:
-        with files.replacing(target) as temp:
-            with client.stream("GET", url) as response:
-                response.raise_for_status()
-                with temp.open("wb") as out:
-                    for chunk in response.iter_bytes(1 << 20):
-                        out.write(chunk)
-            size = temp.stat().st_size
-            expected = response.headers.get("content-length")
-            if expected and not response.headers.get("content-encoding") and size != int(expected):
-                raise ffmpeg.MediaError(f"Voice file {target.name} arrived incomplete")
-            if target.suffix == ".json":
-                json.loads(temp.read_text(encoding="utf-8"))
-    except (httpx.HTTPError, ValueError) as error:
-        raise ffmpeg.MediaError(f"Could not download voice file {target.name}: {error}") from error
-
-
-def _voice(path: Path) -> Any:
-    from piper_tts import PiperVoice  # pulls in onnxruntime, which demo mode does not need
-
-    with _voices_lock:
-        if path not in _voices:
-            _voices[path] = PiperVoice.load(path)
-        return _voices[path]
-
-
 # --- one line ---
-def _speak(line: Line, target: Path, settings: Settings) -> None:
-    from piper_tts import SynthesisConfig
-
+def _speak(line: Line, target: Path, settings: Settings, use_gemini: bool) -> None:
     role = ROLES[line.voice_role]
-    pace, semitones, _ = EMOTIONS[line.emotion]
-    voice = _voice(settings.voices_dir / _model_file(role.name))
-    pitch = 2 ** ((role.semitones + semitones) / 12)
+    pace, _, style = EMOTIONS[line.emotion]
     raw = target.with_name(f".raw-{target.name}")
     try:
-        with wave.open(str(raw), "wb") as out:
-            config = SynthesisConfig(length_scale=voice.config.length_scale * role.pace * pace, sentence_silence=0.14)
-            voice.synthesize_wav(line.line, out, config)
+        if use_gemini:
+            raw.write_bytes(gemini_voice.speak(line.line, role.gemini, style, settings))
+        else:
+            kokoro_voice.speak(line.line, role.blend, 0.95 / (role.pace * pace), raw, settings)
         with wave.open(str(raw), "rb") as spoken:
-            rate, frames = spoken.getframerate(), spoken.getnframes()
-        if frames < rate * 0.1:
-            raise ffmpeg.MediaError(f"The voice produced no sound for: {line.display[:60]}")
-        filters = [
-            f"asetrate={round(rate * pitch)}", f"aresample={RATE}", f"atempo={1 / pitch:.5f}",
-            "highpass=f=80", "acompressor=threshold=0.12:ratio=3:attack=8:release=150",
-        ]
+            if spoken.getnframes() < spoken.getframerate() * 0.1:
+                raise ffmpeg.MediaError(f"The voice produced no sound for: {line.display[:60]}")
+        filters = [f"aresample={RATE}:filter_size=64", "highpass=f=70", "acompressor=threshold=0.25:ratio=2:attack=15:release=200"]
         if role.echo:
             filters.append(f"aecho={role.echo}")
         ffmpeg.run(
@@ -180,32 +117,55 @@ def write_wav(path: Path, samples: np.ndarray) -> None:
 
 def _level(samples: np.ndarray, level: float) -> np.ndarray:
     """Trim silence and bring every line to the same loudness, so quiet voices are not lost."""
-    loud = np.flatnonzero(np.abs(samples) > max(0.006, 0.02 * float(np.abs(samples).max())))
+    loud = np.flatnonzero(np.abs(samples) > max(0.003, 0.01 * float(np.abs(samples).max())))
     if not len(loud):
         raise ffmpeg.MediaError("A voice line came out silent")
-    pad = int(0.03 * RATE)
+    pad = int(0.06 * RATE)  # Hindi lines often end on a soft vowel, so leave it room
     samples = samples[max(0, loud[0] - pad): loud[-1] + pad].copy()
     active = samples[np.abs(samples) > 0.02]
     samples *= 0.11 * level / float(np.sqrt(np.mean((active if len(active) else samples) ** 2)))
-    fade = min(int(0.006 * RATE), len(samples) // 2)
+    fade = min(int(0.012 * RATE), len(samples) // 2)
     samples[:fade] *= np.linspace(0, 1, fade)
     samples[-fade:] *= np.linspace(1, 0, fade)
     return samples
 
 
-def _line_audio(line: Line, index: int, work: Path, settings: Settings) -> np.ndarray:
-    path = work / f"line_{index}.wav"
-    key = files.key_of("voice", settings.demo, line.line, line.voice_role, line.emotion)
-    if not files.is_current(path, key):
-        with files.replacing(path, key) as temp:
-            if settings.demo:
-                pace, semitones, _ = EMOTIONS[line.emotion]
-                role = ROLES[line.voice_role]
-                base = 205 if role.name == "priyamvada" else 122
-                write_wav(temp, demo.hum(line.display, base * 2 ** ((role.semitones + semitones) / 12), pace * role.pace, RATE))
-            else:
-                _speak(line, temp, settings)
-    return _level(read_wav(path)[:, 0], EMOTIONS[line.emotion][2])
+def _speak_all(part: PartSpec, work: Path, settings: Settings, emit: Emit, engine: str) -> list[np.ndarray]:
+    spoken = []
+    for index, line in enumerate(part.dialogue):
+        emit("voice", "working", f"Voicing line {index + 1} of {len(part.dialogue)}")
+        path = work / f"line_{index}.wav"
+        key = files.key_of("voice 2", engine, line.line, line.voice_role, line.emotion)
+        if not files.is_current(path, key):
+            with files.replacing(path, key) as temp:
+                if engine == "hum":
+                    base = 205 if any(name[1] == "f" for name in ROLES[line.voice_role].blend) else 122
+                    write_wav(temp, demo.hum(line.display, base, EMOTIONS[line.emotion][0], RATE))
+                else:
+                    _speak(line, temp, settings, engine == "gemini")
+        spoken.append(_level(read_wav(path)[:, 0], EMOTIONS[line.emotion][1]))
+    return spoken
+
+
+def _voices(part: PartSpec, work: Path, settings: Settings, emit: Emit) -> list[np.ndarray]:
+    """Gemini when there is a key, else the built-in voices. One story never mixes the two on purpose."""
+    built_in = work.parent / "built-in-voices"
+    if settings.gemini_api_key and not settings.demo and not built_in.exists():
+        try:
+            return _speak_all(part, work, settings, emit, "gemini")
+        except Exception as error:  # noqa: BLE001 - whatever goes wrong there, the built-in voices can do the job
+            emit("voice", "warn", f"Gemini could not voice this story, using the built-in voices: {str(error)[:200]}")
+            built_in.touch()
+    if not kokoro_voice.ready(settings):
+        emit("voice", "working", "Downloading the Hindi voices, about 330 MB, only once")
+    try:
+        kokoro_voice.ensure(settings)
+    except ffmpeg.MediaError as error:
+        if not settings.demo:
+            raise
+        emit("voice", "warn", f"This demo has a hum instead of voices: {error}")
+        return _speak_all(part, work, settings, emit, "hum")
+    return _speak_all(part, work, settings, emit, "kokoro")
 
 
 # --- ambience ---
@@ -268,7 +228,7 @@ def _ambience(part: PartSpec, lines: list[Timing], length: int) -> np.ndarray:
     window = np.hanning(33)
     speaking = np.convolve(speaking, window / window.sum(), "same")
     duck = np.interp(np.arange(length) / RATE, grid, 1 - 0.6 * speaking).astype(np.float32)[:, None]
-    bed = (0.013 * _rain(length, rng) + 0.03 * _pad(length, lift_time(part, lines))) * duck
+    bed = (0.008 * _rain(length, rng) + 0.03 * _pad(length, lift_time(part, lines))) * duck
     for line, timing in zip(part.dialogue, lines, strict=True):
         if line.emotion in SHOCK_EMOTIONS:
             boom = _boom(rng)
@@ -284,8 +244,8 @@ def _ambience(part: PartSpec, lines: list[Timing], length: int) -> np.ndarray:
 # --- whole track ---
 def _gap(previous: Line, following: Line) -> float:
     if following.emotion in SHOCK_EMOTIONS:
-        return 0.45
-    return 0.14 if previous.speaker == following.speaker else 0.2
+        return 0.5
+    return 0.22 if previous.speaker == following.speaker else 0.3
 
 
 def _master(mix: Path, target: Path, settings: Settings) -> None:
@@ -306,17 +266,7 @@ def _master(mix: Path, target: Path, settings: Settings) -> None:
 
 
 def build_audio(part: PartSpec, work: Path, settings: Settings, emit: Emit) -> AudioTrack:
-    if not settings.demo:
-        if any(not (settings.voices_dir / (_model_file(ROLES[line.voice_role].name) + s)).exists()
-               for line in part.dialogue for s in ("", ".json")):
-            emit("voice", "working", "Downloading the Hindi voices")
-        ensure_voices(settings)
-
-    spoken: list[np.ndarray] = []
-    for index, line in enumerate(part.dialogue):
-        emit("voice", "working", f"Voicing line {index + 1} of {len(part.dialogue)}")
-        spoken.append(_line_audio(line, index, work, settings))
-
+    spoken = _voices(part, work, settings, emit)
     lines: list[Timing] = []
     cursor = LEAD_IN
     for index, samples in enumerate(spoken):

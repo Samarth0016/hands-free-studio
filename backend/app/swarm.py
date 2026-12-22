@@ -21,6 +21,7 @@ from .schemas import (
 
 PARTS = 2
 DEVANAGARI = re.compile(r"[\u0900-\u097F]")
+UNSPEAKABLE = re.compile(r"[0-9\u0966-\u096FA-Za-z@#$%&*+=/\\<>\[\](){}_|~^₹]")
 
 
 # --- production rules, checked in code so an edited prompt can't break the pipeline ---
@@ -30,9 +31,18 @@ def check_story(story: Story) -> None:
         raise BadOutput(f"there must be exactly {PARTS} parts, not {len(story.parts)}")
     if not 1 <= len(story.characters) <= 4:
         raise BadOutput("use one to four characters")
+    if len([h for h in story.hook_options if h.strip()]) < 3:
+        raise BadOutput("give three different hook_options")
     if not story.series_title.strip():
         raise BadOutput("the series title is empty")
     names = {c.key.strip().upper() for c in story.characters} | {"NARRATOR"}
+    roles: dict[str, str] = {}
+    for line in (d for p in story.parts for d in p.dialogue):
+        speaker = line.speaker.strip().upper()
+        if roles.setdefault(speaker, line.voice_role) != line.voice_role:
+            raise BadOutput(f"{speaker} must keep one voice_role in the whole story, not {roles[speaker]} and {line.voice_role}")
+    if len(set(roles.values())) < len(roles):
+        raise BadOutput(f"every speaker needs a voice_role of their own, now they are {roles}")
     for number, part in enumerate(story.parts, 1):
         if not 4 <= len(part.dialogue) <= 8:
             raise BadOutput(f"part {number} has {len(part.dialogue)} dialogue turns, it needs 5 or 6")
@@ -44,8 +54,10 @@ def check_story(story: Story) -> None:
                 raise BadOutput(f"{where}: `line` must be Hindi in Devanagari script")
             if not line.display.strip() or DEVANAGARI.search(line.display):
                 raise BadOutput(f"{where}: `display` must be the same line in Latin script")
-            if len(line.line.split()) > 24:
-                raise BadOutput(f"{where}: the line is too long, keep it under 18 words")
+            if len(line.line.split()) > 20:
+                raise BadOutput(f"{where}: the line is too long to say in one breath, keep it under 15 words")
+            if UNSPEAKABLE.search(line.line):
+                raise BadOutput(f"{where}: `line` has digits, Latin letters or symbols the voice can't say, write them as Devanagari words")
 
 
 def tidy_story(story: Story) -> Story:
@@ -84,13 +96,21 @@ def hashtags(tags: list[str]) -> str:
     return " ".join(dict.fromkeys(f"#{w}" for w in ["Shorts", *words] if w))
 
 
+def weakest(verdict: Verdict) -> str:
+    return min(verdict.marks, key=verdict.marks.get)
+
+
 def script(part: StoryPart) -> str:
     return "\n".join(f"Turn {i} | {d.speaker} ({d.emotion}): {d.line} | {d.display}" for i, d in enumerate(part.dialogue))
 
 
 def story_text(story: Story, index: int) -> str:
     parts = "\n\n".join(f"Part {n}, hook: {p.hook}\n{script(p)}\nMoral line: {p.moral_line}" for n, p in enumerate(story.parts, 1))
-    return f"### Story {index}: {story.series_title}\nPremise: {story.topic}\nCore message: {story.core_message}\n{parts}"
+    return (
+        f"### Story {index}: {story.series_title}\nPremise: {story.topic}\nCore message: {story.core_message}\n"
+        f"The viewer expects: {story.expectation}\nThe payoff: {story.payoff}\nEmotion: {story.emotion}\n"
+        f"Sent to: {story.share_with}\n{parts}"
+    )
 
 
 class Production:
@@ -179,7 +199,7 @@ class Production:
         best = max(safe, key=lambda i: verdicts[i].score)
         story, verdict = stories[best], verdicts[best]
         self.keep(chosen=best)
-        self.db.event("critic", f"Picked “{story.series_title}” with {verdict.score:.1f} out of 10")
+        self.db.event("critic", f"Picked “{story.series_title}” with {verdict.score:.1f} out of 10, weakest on {weakest(verdict)}")
 
         for round_ in range(1, self.settings.max_revisions + 1):
             if verdict.score >= self.settings.pass_score:
@@ -188,6 +208,7 @@ class Production:
             self.db.crew("writer", "working", f"Rewriting “{story.series_title}”, round {round_}"[:60])
             revised = tidy_story(await self.llm.ask(self.prompt("writer"), (
                 f"Rewrite this story so that it fixes the editor's notes. Keep what already works.\n\n{story.model_dump_json(indent=1)}\n\n"
+                f"Marks out of 10: {', '.join(f'{k} {v:g}' for k, v in verdict.marks.items())}\n"
                 "Editor's notes:\n" + "\n".join(f"- {f}" for f in verdict.fixes) + f"\n\n{STORY_RULES}"
             ), Story, check_story))
             self.done("writer", f"Rewrote “{revised.series_title}”")
@@ -210,8 +231,7 @@ class Production:
             "Score each of these stories.\n\n" + "\n\n".join(story_text(s, i) for i, s in enumerate(stories))
             + f"\n\nTopics already used:\n{self.state['background']['used_topics']}"
         ), Review, check)
-        return [v.model_copy(update={"score": min(10.0, max(0.0, v.score))})
-                for v in sorted(review.verdicts, key=lambda v: v.story_index)]
+        return sorted(review.verdicts, key=lambda v: v.story_index)
 
     async def direct(self) -> None:
         if "shots" in self.state:
@@ -267,6 +287,7 @@ class Production:
                 part_number=number, total_parts=PARTS,
                 part_label=f"PART {number}/{PARTS}" + (" FINALE" if number == PARTS else ""),
                 title=part_title(info.title, number), hook=part.hook, topic=story.topic, core_message=story.core_message,
+                hook_type=story.hook_type, emotion=story.emotion, share_with=story.share_with, expectation=story.expectation, payoff=story.payoff,
                 moral_line=part.moral_line, characters=story.characters, dialogue=[Line(**d.model_dump()) for d in part.dialogue],
                 shots=shots, description=clean(info.description), hashtags=hashtags(info.hashtags),
                 filename=f"{date}_{slug}_p{number}of{PARTS}.mp4",
@@ -309,7 +330,8 @@ class Production:
 
 
 STORY_RULES = (
-    f"Production rules: exactly {PARTS} parts with 5 or 6 dialogue turns each, two characters. `line` is Devanagari Hindi with "
-    "numbers spelled as words, `display` is the same line in Latin script. `speaker` is a character key in uppercase or NARRATOR. "
+    f"Production rules: exactly {PARTS} parts with 5 or 6 dialogue turns each, two characters, at most 14 words per turn. "
+    "The hook is the first dialogue turn of its part. `line` is Devanagari Hindi with numbers and English words spelled in Devanagari, `display` is the same line in Latin script. `speaker` is a character key in uppercase or NARRATOR. "
+    "Each speaker keeps one voice_role in both parts and no two speakers share one. "
     "Series title at most 34 characters, in Latin script."
 )

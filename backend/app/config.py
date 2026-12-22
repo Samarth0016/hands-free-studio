@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     cf_shot_model: str = "@cf/black-forest-labs/flux-2-klein-4b"
     image_timeout_seconds: int = 90
 
+    gemini_api_key: str = ""  # optional: acted Hindi voices, free tier; the built-in voices need no key
+    gemini_voice_model: str = "gemini-3.8-flash-tts"
+
     hf_token: str = ""
     enable_free_i2v: bool = True
     i2v_space: str = "Lightricks/ltx-video-distilled"

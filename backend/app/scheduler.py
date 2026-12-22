@@ -12,7 +12,7 @@ from .db import DB, now_iso
 from .errors import QuotaError, SetupError
 from .google_tools import Google
 from .llm import LLM
-from .media.voices import ensure_voices
+from .media import kokoro_voice
 from .schemas import Lessons
 from .swarm import Production
 
@@ -20,6 +20,7 @@ log = logging.getLogger(__name__)
 TICK_SECONDS = 15
 RETRY_MINUTES = (10, 30)
 SETUP_WAIT_MINUTES = 15
+WATCH_NUMBERS = {"Watched %": "average percent watched", "Shares": "shares", "New Followers": "new followers"}
 
 
 def clock(text: str) -> time:
@@ -43,7 +44,7 @@ class Scheduler:
         self.after_restart()
         if not self.settings.demo:
             try:
-                await asyncio.to_thread(ensure_voices, self.settings)
+                await asyncio.to_thread(kokoro_voice.ensure, self.settings)
             except Exception as e:  # the run itself tries again
                 self.db.event("voice", f"Could not fetch the Hindi voices yet: {e}", "warn")
         while True:
@@ -170,7 +171,10 @@ class Scheduler:
         self.db.crew("analyst", "working", f"Studying {len(watched)} videos")
         table = "\n".join(
             f"- {r.get('Title', '')} | part {r.get('Part Number', '?')} of {r.get('Total Parts', '?')} | {str(r.get('Date', ''))[:10]} | "
-            f"{r['Views']} views, {r['Likes']} likes, {r['Comments']} comments | hook: {r.get('Hook', '')} | topic: {r.get('Topic', '')}"
+            f"{r['Views']} views, {r['Likes']} likes, {r['Comments']} comments"
+            + "".join(f", {r[k]} {label}" for k, label in WATCH_NUMBERS.items() if k in r)
+            + f" | hook ({r.get('Hook Type') or 'type unknown'}): {r.get('Hook', '')} | emotion: {r.get('Emotion') or 'unknown'}"
+            f" | sent to: {r.get('Share With') or 'unknown'} | topic: {r.get('Topic', '')}"
             for r in watched[-60:])
         lessons = await self.llm.ask(prompts.current(self.db, "analyst")[1], (
             f"Today is {datetime.now(self.settings.tz):%d %B %Y}. Numbers for each video, oldest first:\n{table}\n\n"

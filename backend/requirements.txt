@@ -8,7 +8,8 @@ feedparser==6.*
 google-api-python-client==2.*
 google-auth==2.*
 google-auth-oauthlib==1.*
-piper-tts==1.9.2
+piper-tts==1.9.2  # only its espeak-ng phonemizer, for the Hindi pronunciation
+onnxruntime==1.*
 numpy==2.*
 pillow
 gradio_client

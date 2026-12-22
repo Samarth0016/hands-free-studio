@@ -1,4 +1,4 @@
-"""Optional acted Hindi voices from the Gemini API. The free tier needs a key from Google AI Studio."""
+"""Optional acted Hindi voices from the Gemini API. Each line is one request, so a story needs more than the free tier gives in a day."""
 import base64
 import re
 import time
@@ -11,7 +11,7 @@ from .ffmpeg import MediaError
 
 URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 TRIES = 5
-MAX_WAIT = 65  # the free tier counts requests per minute
+MAX_WAIT = 65  # Google also limits requests per minute
 
 
 def _wait(response: httpx.Response, attempt: int) -> float:
@@ -48,7 +48,7 @@ def speak(
                 problem = "no audio in the answer"
                 continue
             problem = f"error {response.status_code} {' '.join(response.text.split())[:160]}"
-            if response.status_code != 429 and response.status_code < 500:
+            if "PerDay" in response.text or (response.status_code != 429 and response.status_code < 500):
                 break
             if attempt < TRIES - 1:
                 sleep(_wait(response, attempt))

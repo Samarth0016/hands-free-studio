@@ -42,7 +42,23 @@ allowance renews at 5:30 AM India time, then carries on by itself.
 ## The Hindi voices
 
 The built-in voices are Kokoro-82M. They are free and run offline after one download of about 330 MB. For voices that act the emotion of
-each line, put a free Gemini key in `GEMINI_API_KEY`. If Gemini fails or its free limit runs out, the story uses the built-in voices.
+each line, set `GEMINI_VOICES=1` with a paid Gemini key. A story has more lines than the free tier speaks in a day. If Gemini fails, the
+story uses the built-in voices.
+
+## Free keys
+
+Every service the app needs has a free allowance:
+
+| What | Key | Free allowance |
+|---|---|---|
+| Scripts | [Gemini](https://aistudio.google.com/apikey), `GEMINI_API_KEY` | Reported as 20 requests a day for each Flash model. A story takes about 6 to 10, and a second model takes over at the limit |
+| Pictures | [Cloudflare Workers AI](https://dash.cloudflare.com/), `CLOUDFLARE_*` | About two stories a day |
+| Moving shots | [Hugging Face](https://huggingface.co/settings/tokens), `HF_TOKEN`, optional | A few clips a day. Other shots get camera moves |
+| Voices | None | No limit, they run on this computer |
+| YouTube, Drive, Sheets | [Google Cloud](https://console.cloud.google.com/), `GOOGLE_*` | Far more than this app uses |
+
+Google decides Gemini's free limits and shows yours in AI Studio. On the free tier it may use the text to improve its products.
+OpenAI is paid. If `OPENAI_API_KEY` is set, the scripts use it instead of Gemini.
 
 ## Start it
 

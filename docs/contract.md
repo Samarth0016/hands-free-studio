@@ -13,7 +13,7 @@ Flow: analyst (08:00) | 09:00: scout -> writer x3 in parallel -> critic picks/re
 GET /api/state
 {
  "now": iso, "timezone": "Asia/Kolkata", "demo": bool, "privacy": "private|unlisted|public",
- "setup": [{"key":"openai","label":"OpenAI","ok":bool,"required":bool,"hint":"Set OPENAI_API_KEY in .env"}],
+ "setup": [{"key":"scripts","label":"Gemini or OpenAI","ok":bool,"required":bool,"hint":"Set GEMINI_API_KEY (free) or OPENAI_API_KEY in .env"}],
  "schedule": {"analytics":{"time":"08:00","next":iso,"last":iso|null,"last_status":"done|failed|waiting|skipped|null"},
               "production":{same shape}},
  "agents": [{"id","name","kind":"agent|worker","role","status":"idle|working|done|failed|waiting","detail":str,"started_at":iso|null,"finished_at":iso|null}],

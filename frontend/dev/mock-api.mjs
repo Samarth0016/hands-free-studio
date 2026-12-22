@@ -70,7 +70,7 @@ function crew(id, status, detail, since) {
 // --- setup, run, log, videos ------------------------------------------------
 
 const setup = (missing = []) => [
-  { key: 'openai', label: 'OpenAI', required: true, hint: 'Set OPENAI_API_KEY in .env' },
+  { key: 'scripts', label: 'Gemini or OpenAI', required: true, hint: 'Set GEMINI_API_KEY (free) or OPENAI_API_KEY in .env' },
   { key: 'cloudflare', label: 'Cloudflare', required: true, hint: 'Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in .env' },
   { key: 'google', label: 'Google', required: true, hint: 'Run “docker compose run --rm backend python -m app.google_login” once and sign in' },
   { key: 'huggingface', label: 'Hugging Face', required: false, hint: 'Set HF_TOKEN in .env to animate more shots' },
@@ -174,7 +174,7 @@ function state() {
       }
     case 'waiting':
       return {
-        ...base, schedule: production('waiting'), setup: setup(['openai', 'google', 'huggingface']), agents: crew('scout', 'waiting', 'OpenAI is not set up', '09:00'),
+        ...base, schedule: production('waiting'), setup: setup(['scripts', 'google', 'huggingface']), agents: crew('scout', 'waiting', 'OpenAI is not set up', '09:00'),
         run: run('waiting', { series_title: '', core_message: '', candidates: [], error: 'OpenAI is not set up', next_attempt_at: at(TODAY, '09:10') }),
         events: log([TODAY, '09:00', 'scout', 'OPENAI_API_KEY is missing, so the run is waiting', 'warn'], ...OLDER_LOG),
       }

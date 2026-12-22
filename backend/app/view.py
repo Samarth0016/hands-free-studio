@@ -17,7 +17,8 @@ def setup(settings: Settings) -> list[dict]:
 
     client = bool(settings.google_client_id and settings.google_client_secret)
     return [
-        item("openai", "OpenAI", bool(settings.openai_api_key), "Set OPENAI_API_KEY in .env"),
+        item("scripts", "Gemini or OpenAI", bool(settings.gemini_api_key or settings.openai_api_key),
+             "Set GEMINI_API_KEY (free) or OPENAI_API_KEY in .env"),
         item("cloudflare", "Cloudflare Workers AI", bool(settings.cloudflare_account_id and settings.cloudflare_api_token),
              "Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in .env"),
         item("sheet", "Google Sheet", bool(settings.google_sheet_id), "Set GOOGLE_SHEET_ID in .env"),

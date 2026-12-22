@@ -227,7 +227,7 @@ def test_the_button_tries_a_paused_run_again(studio):
 
 def test_the_button_explains_missing_setup(studio):
     studio.settings.openai_api_key = ""
-    with pytest.raises(scheduler.CantStart, match="Set up OpenAI first"):
+    with pytest.raises(scheduler.CantStart, match="Set up Gemini or OpenAI first"):
         studio.make_now()
 
 
@@ -289,7 +289,7 @@ def test_upload_that_was_cut_off_is_not_sent_twice(studio):
 def test_nothing_starts_without_setup(studio):
     studio.settings.openai_api_key = ""
     assert tick(studio) is None
-    assert [i["key"] for i in view.state(studio.db, studio.settings)["setup"] if not i["ok"]] == ["openai"]
+    assert [i["key"] for i in view.state(studio.db, studio.settings)["setup"] if not i["ok"]] == ["scripts"]
 
 
 def test_unsafe_drafts_are_never_made(studio):

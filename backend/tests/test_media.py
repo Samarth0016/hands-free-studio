@@ -341,7 +341,7 @@ def test_gemini_waits_for_the_free_limit(settings):
 
 
 def test_a_story_falls_back_to_built_in_voices_and_stays_there(settings, tmp_path, monkeypatch):
-    live = settings.model_copy(update={"demo": False, "gemini_api_key": "k"})
+    live = settings.model_copy(update={"demo": False, "gemini_api_key": "k", "gemini_voices": True})
     asked, notes = [], []
 
     def gemini(*_):

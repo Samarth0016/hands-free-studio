@@ -150,7 +150,7 @@ def _speak_all(part: PartSpec, work: Path, settings: Settings, emit: Emit, engin
 def _voices(part: PartSpec, work: Path, settings: Settings, emit: Emit) -> list[np.ndarray]:
     """Gemini when there is a key, else the built-in voices. One story never mixes the two on purpose."""
     built_in = work.parent / "built-in-voices"
-    if settings.gemini_api_key and not settings.demo and not built_in.exists():
+    if settings.gemini_voices and settings.gemini_api_key and not settings.demo and not built_in.exists():
         try:
             return _speak_all(part, work, settings, emit, "gemini")
         except Exception as error:  # noqa: BLE001 - whatever goes wrong there, the built-in voices can do the job

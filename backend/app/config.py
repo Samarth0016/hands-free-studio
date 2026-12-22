@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     openai_base_url: str | None = None
     openai_model: str = "gpt-6.2-sol"  # writer, critic, director
     openai_fast_model: str = "gpt-5.4-mini"  # analyst, scout, publisher
+    gemini_api_key: str = ""  # used for the scripts when there is no OpenAI key; the free tier is enough
+    gemini_models: str = "gemini-3.8-flash,gemini-3.6-flash"  # writer, critic, director; the next one takes over at the daily limit
+    gemini_fast_models: str = "gemini-3.5-flash-lite,gemini-3.1-flash-lite"  # analyst, scout, publisher
     writer_count: int = 3
     pass_score: float = 8.0
     max_revisions: int = 2
@@ -31,7 +34,7 @@ class Settings(BaseSettings):
     cf_shot_model: str = "@cf/black-forest-labs/flux-2-klein-4b"
     image_timeout_seconds: int = 90
 
-    gemini_api_key: str = ""  # optional: acted Hindi voices, free tier; the built-in voices need no key
+    gemini_voices: bool = False  # acted Hindi voices; one request a line, more than the free tier allows
     gemini_voice_model: str = "gemini-3.8-flash-tts"
 
     hf_token: str = ""

@@ -125,5 +125,5 @@ WORKERS = {
     "artist": ("Artist", "Draws each shot with locked characters"),
     "animator": ("Animator", "Adds motion while the free allowance lasts"),
     "editor": ("Editor", "Cuts, captions and mixes the Short"),
-    "uploader": ("Uploader", "Files it in Drive, YouTube and the Sheet"),
+    "uploader": ("Uploader", "Uploads both parts to YouTube"),
 }

@@ -1,0 +1,31 @@
+"""What the studio remembers about its own videos. The agents read it before the next story."""
+import json
+
+from .db import DB
+
+WATCH_NUMBERS = {"watched": "average percent watched", "shares": "shares", "followers": "new followers"}
+
+
+def used_topics(db: DB) -> str:
+    topics = (json.loads(r["spec"])["topic"].strip() for r in db.all("SELECT spec FROM videos ORDER BY created_at, part_key"))
+    different = list({t.lower(): t for t in topics if t}.values())[-100:]
+    return "\n".join(f"{i}. {t}" for i, t in enumerate(different, 1)) or "None yet"
+
+
+def best_videos(db: DB) -> str:
+    rows = db.all("SELECT spec, views FROM videos WHERE views > 0 ORDER BY views DESC LIMIT 3")
+    specs = [(json.loads(r["spec"]), r["views"]) for r in rows]
+    return "\n".join(f"{i}. {s['title']} ({views} views): {s['topic']}" for i, (s, views) in enumerate(specs, 1)) or "No numbers yet"
+
+
+def results(db: DB) -> list[str]:
+    """One line for each watched video, oldest first: its numbers next to the choices behind it."""
+    lines = []
+    for row in db.all("SELECT * FROM videos WHERE views > 0 ORDER BY created_at DESC, part_key DESC LIMIT 60")[::-1]:
+        spec = json.loads(row["spec"])
+        lines.append(
+            f"- {spec['title']} | part {spec['part_number']} of {spec['total_parts']} | {row['created_at'][:10]} | "
+            f"{row['views']} views, {row['likes']} likes, {row['comments']} comments"
+            + "".join(f", {row[k]:g} {label}" for k, label in WATCH_NUMBERS.items() if row[k] is not None)
+            + f" | hook ({spec['hook_type']}): {spec['hook']} | emotion: {spec['emotion']} | sent to: {spec['share_with']} | topic: {spec['topic']}")
+    return lines

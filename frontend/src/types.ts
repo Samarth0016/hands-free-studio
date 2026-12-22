@@ -66,7 +66,6 @@ export interface Video {
   date: string
   status: string
   youtube_url: string
-  drive_url: string
   views: number | null
   likes: number | null
   comments: number | null

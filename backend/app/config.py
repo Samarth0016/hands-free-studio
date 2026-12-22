@@ -15,10 +15,8 @@ class Settings(BaseSettings):
     analytics_time: str = "08:00"
     production_time: str = "09:00"
     max_attempts: int = 3
-    keep_days: int = 14  # rendered files older than this are removed once uploaded
 
     openai_api_key: str = ""
-    openai_base_url: str | None = None
     openai_model: str = "gpt-6.2-sol"  # writer, critic, director
     openai_fast_model: str = "gpt-5.4-mini"  # analyst, scout, publisher
     gemini_api_key: str = ""  # used for the scripts when there is no OpenAI key; the free tier is enough
@@ -34,9 +32,6 @@ class Settings(BaseSettings):
     cf_shot_model: str = "@cf/black-forest-labs/flux-2-klein-4b"
     image_timeout_seconds: int = 90
 
-    gemini_voices: bool = False  # acted Hindi voices; one request a line, more than the free tier allows
-    gemini_voice_model: str = "gemini-3.8-flash-tts"
-
     hf_token: str = ""
     enable_free_i2v: bool = True
     i2v_space: str = "Lightricks/ltx-video-distilled"
@@ -47,9 +42,6 @@ class Settings(BaseSettings):
 
     google_client_id: str = ""
     google_client_secret: str = ""
-    google_sheet_id: str = ""
-    google_sheet_tab: str = "Sheet1"
-    google_drive_folder_id: str = "root"
     youtube_privacy: str = "private"
     youtube_category_id: str = "1"
 

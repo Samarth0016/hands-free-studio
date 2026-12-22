@@ -4,24 +4,24 @@ import contextlib
 import json
 import logging
 import shutil
-from datetime import date, datetime, time, timedelta
+from datetime import datetime, time, timedelta
+from pathlib import Path
 
-from . import prompts, view
+from . import library, prompts, view
+from .agents import Agents
 from .config import Settings
 from .crew import AGENTS, WORKERS
 from .db import DB, now_iso
 from .errors import QuotaError, SetupError
-from .google_tools import Google
-from .llm import LLM
 from .media import kokoro_voice
 from .schemas import Lessons
 from .swarm import Production
+from .youtube import YouTube
 
 log = logging.getLogger(__name__)
 TICK_SECONDS = 15
 RETRY_MINUTES = (10, 30)
 SETUP_WAIT_MINUTES = 15
-WATCH_NUMBERS = {"Watched %": "average percent watched", "Shares": "shares", "New Followers": "new followers"}
 
 
 def clock(text: str) -> time:
@@ -43,7 +43,7 @@ class CantStart(Exception):
 class Scheduler:
     def __init__(self, db: DB, settings: Settings):
         self.db, self.settings = db, settings
-        self.llm, self.google = LLM(settings), Google(settings)
+        self.agents, self.youtube = Agents(settings), YouTube(settings)
         self.wake = asyncio.Event()
 
     async def forever(self) -> None:
@@ -119,7 +119,7 @@ class Scheduler:
         if number > self.settings.max_attempts:
             return self.close(run, run["error"] or "The run kept being interrupted")
         self.db.update("runs", "id", run["id"], status="running", attempt=number, next_attempt_at=None, error="")
-        production = Production(self.db, self.settings, self.llm, self.google, run)
+        production = Production(self.db, self.settings, self.agents, self.youtube, run)
         if "prompts" not in production.state:
             production.keep(prompts=prompts.snapshot(self.db))
         try:
@@ -138,7 +138,7 @@ class Scheduler:
             self.db.update("runs", "id", run["id"], status="retrying", error=str(e)[:500], next_attempt_at=later(wait))
         else:
             self.db.update("runs", "id", run["id"], status="done", finished_at=now_iso(), error="")
-            self.clean_up()
+            self.clean_up(run)
 
     def signed_in_since(self, paused_at: str | None) -> bool:
         path = self.settings.google_token_path
@@ -147,6 +147,7 @@ class Scheduler:
     def close(self, run: dict, reason: str) -> None:
         self.db.update("runs", "id", run["id"], status="failed", error=reason[:500], finished_at=now_iso(), next_attempt_at=None)
         self.db.run("UPDATE videos SET status = 'Not finished' WHERE run_id = ? AND status = 'Rendering'", run["id"])
+        self.clean_up(run)
 
     def stop_crew(self, status: str, reason: str) -> None:
         for member, info in self.db.get("crew", {}).items():
@@ -154,12 +155,16 @@ class Scheduler:
                 self.db.crew(member, status, reason)
                 self.db.event(member, reason, "warn" if status == "waiting" else "error")
 
-    def clean_up(self) -> None:
-        """Local copies of old, uploaded videos go; Drive and YouTube keep theirs."""
-        oldest = (date.today() - timedelta(days=self.settings.keep_days)).isoformat()
-        for run in self.db.all("SELECT id FROM runs WHERE status = 'done' AND date < ?", oldest):
-            for row in self.db.all("SELECT spec FROM videos WHERE run_id = ?", run["id"]):
-                shutil.rmtree(self.settings.root / "series" / json.loads(row["spec"])["series_id"], ignore_errors=True)
+    def clean_up(self, run: dict) -> None:
+        """The finished videos stay. The pictures, voices and clips they were made from go."""
+        rows = [(json.loads(r["spec"]), json.loads(r["result"])) for r in self.db.all("SELECT * FROM videos WHERE run_id = ?", run["id"])]
+        finished = {Path(r[kind]).name for _, r in rows if r for kind in ("video_path", "poster_path")}
+        for folder in {self.settings.root / "series" / spec["series_id"] for spec, _ in rows}:
+            for item in list(folder.iterdir()) if folder.is_dir() else ():
+                if item.is_dir():
+                    shutil.rmtree(item, ignore_errors=True)
+                elif item.name not in finished:
+                    item.unlink(missing_ok=True)
 
     # --- analytics ---
 
@@ -189,23 +194,16 @@ class Scheduler:
         self.db.set("analytics", {**job, "last": now_iso()})
 
     async def analyse(self) -> tuple[str, str]:
-        rows = await asyncio.to_thread(self.google.sync_numbers, self.db)
-        watched = [r for r in rows if r["Views"] > 0]
-        if not watched:
+        await asyncio.to_thread(self.youtube.sync_numbers, self.db)
+        results = library.results(self.db)
+        if not results:
             return "skipped", "No views to learn from yet"
-        self.db.crew("analyst", "working", f"Studying {len(watched)} videos")
-        table = "\n".join(
-            f"- {r.get('Title', '')} | part {r.get('Part Number', '?')} of {r.get('Total Parts', '?')} | {str(r.get('Date', ''))[:10]} | "
-            f"{r['Views']} views, {r['Likes']} likes, {r['Comments']} comments"
-            + "".join(f", {r[k]} {label}" for k, label in WATCH_NUMBERS.items() if k in r)
-            + f" | hook ({r.get('Hook Type') or 'type unknown'}): {r.get('Hook', '')} | emotion: {r.get('Emotion') or 'unknown'}"
-            f" | sent to: {r.get('Share With') or 'unknown'} | topic: {r.get('Topic', '')}"
-            for r in watched[-60:])
-        lessons = await self.llm.ask(prompts.current(self.db, "analyst")[1], (
-            f"Today is {datetime.now(self.settings.tz):%d %B %Y}. Numbers for each video, oldest first:\n{table}\n\n"
+        self.db.crew("analyst", "working", f"Studying {len(results)} videos")
+        lessons = await self.agents.ask(prompts.current(self.db, "analyst")[1], (
+            f"Today is {datetime.now(self.settings.tz):%d %B %Y}. Numbers for each video, oldest first:\n" + "\n".join(results) + "\n\n"
             "Give two to four short points for each list."
         ), Lessons, fast=True)
         self.db.set("lessons", "\n".join([
             *(f"Works: {x}" for x in lessons.what_works), *(f"Avoid: {x}" for x in lessons.what_to_avoid),
             f"Try next: {lessons.next_experiment}"]))
-        return "done", f"Read {len(watched)} videos. Try next: {lessons.next_experiment}"
+        return "done", f"Read {len(results)} videos. Try next: {lessons.next_experiment}"

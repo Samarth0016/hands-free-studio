@@ -1,10 +1,10 @@
-"""One-time Google sign-in for Drive, Sheets and YouTube. Run it again only when the sign-in has expired."""
+"""One-time Google sign-in for the YouTube channel. Run it again only when the sign-in has expired."""
 import os
 
 from google_auth_oauthlib.flow import InstalledAppFlow
 
 from .config import get_settings
-from .google_tools import scopes
+from .youtube import SCOPES
 
 PORT = 8765
 
@@ -18,7 +18,7 @@ def main() -> None:
         "auth_uri": "https://accounts.google.com/o/oauth2/auth", "token_uri": "https://oauth2.googleapis.com/token",
     }}
     print(f"\nThe OAuth client needs this authorised redirect URI: http://localhost:{PORT}/\n")
-    flow = InstalledAppFlow.from_client_config(client, scopes(settings))
+    flow = InstalledAppFlow.from_client_config(client, SCOPES)
     credentials = flow.run_local_server(
         host="localhost", bind_addr="0.0.0.0", port=PORT, open_browser=False, access_type="offline", prompt="consent",
         authorization_prompt_message="Open this link in your browser and sign in with the channel's Google account:\n\n{url}\n",

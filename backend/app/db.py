@@ -12,12 +12,15 @@ CREATE TABLE IF NOT EXISTS runs (
   error TEXT DEFAULT '', state TEXT DEFAULT '{}', started_at TEXT, finished_at TEXT, kind TEXT DEFAULT 'daily');
 CREATE TABLE IF NOT EXISTS videos (
   part_key TEXT PRIMARY KEY, run_id INTEGER, spec TEXT, status TEXT, result TEXT DEFAULT '{}',
-  drive_id TEXT DEFAULT '', drive_url TEXT DEFAULT '', youtube_id TEXT DEFAULT '', youtube_tried INTEGER DEFAULT 0,
-  in_sheet INTEGER DEFAULT 0, views INTEGER DEFAULT 0, likes INTEGER DEFAULT 0, comments INTEGER DEFAULT 0, created_at TEXT);
+  youtube_id TEXT DEFAULT '', youtube_tried INTEGER DEFAULT 0, views INTEGER DEFAULT 0, likes INTEGER DEFAULT 0,
+  comments INTEGER DEFAULT 0, created_at TEXT, watched REAL, shares INTEGER, followers INTEGER, checked_at TEXT);
 CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, ts TEXT, agent TEXT, level TEXT, message TEXT);
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT);
 """
 
+# Videos used to be filed in Google Drive and a Google Sheet too.
+OLD_VIDEO_COLUMNS = ("drive_id", "drive_url", "in_sheet")
+NEW_VIDEO_COLUMNS = {"watched": "REAL", "shares": "INTEGER", "followers": "INTEGER", "checked_at": "TEXT"}
 
 # The first version allowed one run a day. The button adds more, so only the daily run stays unique.
 MANY_RUNS_A_DAY = """
@@ -47,9 +50,20 @@ class DB:
         self._con.row_factory = sqlite3.Row
         self._con.execute("PRAGMA journal_mode=WAL")
         self._con.executescript(SCHEMA)
-        if "kind" not in {c["name"] for c in self.all("PRAGMA table_info(runs)")}:
-            self._con.executescript(MANY_RUNS_A_DAY)
+        self._upgrade()
         self.run("CREATE UNIQUE INDEX IF NOT EXISTS one_daily_run ON runs (date) WHERE kind = 'daily'")
+
+    def _upgrade(self) -> None:
+        def columns(table: str) -> set[str]:
+            return {c["name"] for c in self.all(f"PRAGMA table_info({table})")}
+
+        if "kind" not in columns("runs"):
+            self._con.executescript(MANY_RUNS_A_DAY)
+        videos = columns("videos")
+        for name in videos.intersection(OLD_VIDEO_COLUMNS):
+            self.run(f"ALTER TABLE videos DROP COLUMN {name}")
+        for name in NEW_VIDEO_COLUMNS.keys() - videos:
+            self.run(f"ALTER TABLE videos ADD COLUMN {name} {NEW_VIDEO_COLUMNS[name]}")
 
     def all(self, sql: str, *args: Any) -> list[dict]:
         with self._lock:

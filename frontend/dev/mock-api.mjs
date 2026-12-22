@@ -36,7 +36,7 @@ const CREW = [
   ['artist', 'Artist', 'worker', 'Paints a picture for every shot.'],
   ['animator', 'Animator', 'worker', 'Brings the pictures to life.'],
   ['editor', 'Editor', 'worker', 'Cuts pictures, voice and captions into one video.'],
-  ['uploader', 'Uploader', 'worker', 'Sends the videos to Drive and YouTube.'],
+  ['uploader', 'Uploader', 'worker', 'Uploads both parts to YouTube.'],
 ]
 
 const DONE = {
@@ -50,7 +50,7 @@ const DONE = {
   artist: ['09:19', 'Part 2 of 2, 13 pictures'],
   animator: ['09:36', 'Part 2 of 2, 4 shots moving'],
   editor: ['09:44', 'Part 2 of 2, 52 seconds'],
-  uploader: ['09:48', 'Both parts on Drive and YouTube'],
+  uploader: ['09:48', 'Both parts are on YouTube as private'],
 }
 
 /** Everyone before `id` is done, `id` has the given status, everyone after is idle. */
@@ -72,7 +72,7 @@ function crew(id, status, detail, since) {
 const setup = (missing = []) => [
   { key: 'scripts', label: 'Gemini or OpenAI', required: true, hint: 'Set GEMINI_API_KEY (free) or OPENAI_API_KEY in .env' },
   { key: 'cloudflare', label: 'Cloudflare', required: true, hint: 'Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in .env' },
-  { key: 'google', label: 'Google', required: true, hint: 'Run “docker compose run --rm backend python -m app.google_login” once and sign in' },
+  { key: 'youtube', label: 'YouTube sign-in', required: true, hint: 'Run: docker compose run --rm --service-ports signin' },
   { key: 'huggingface', label: 'Hugging Face', required: false, hint: 'Set HF_TOKEN in .env to animate more shots' },
 ].map((item) => ({ ...item, ok: !missing.includes(item.key) }))
 
@@ -125,7 +125,7 @@ function videos(from = 0) {
       const removed = story === 3 // old files are cleaned up; the YouTube copy stays
       return {
         part_key: key, title: titles[part - 1], part_label: part === 1 ? 'PART 1/2' : 'PART 2/2 FINALE', series_title: series, date,
-        status: 'uploaded', youtube_url: `https://www.youtube.com/watch?v=mock${key}`, drive_url: `https://drive.google.com/file/d/mock${key}`,
+        status: 'uploaded', youtube_url: `https://www.youtube.com/watch?v=mock${key}`,
         views, likes, comments, duration: 44 + part * 4 + story, file_url: removed ? '' : `/api/media/${key}.mp4`, poster_url: `/api/media/${key}.jpg`,
       }
     }),
@@ -133,7 +133,7 @@ function videos(from = 0) {
 }
 const freshPart = {
   part_key: `${TODAY}-p1`, title: 'Bees saal purani chitthi ka raaz', part_label: 'PART 1/2', series_title: 'Aakhri Chitthi', date: TODAY,
-  status: 'rendering', youtube_url: '', drive_url: '', views: 0, likes: 0, comments: 0, duration: null, file_url: '', poster_url: '',
+  status: 'rendering', youtube_url: '', views: 0, likes: 0, comments: 0, duration: null, file_url: '', poster_url: '',
 }
 
 function state() {
@@ -174,7 +174,7 @@ function state() {
       }
     case 'waiting':
       return {
-        ...base, schedule: production('waiting'), setup: setup(['scripts', 'google', 'huggingface']), agents: crew('scout', 'waiting', 'OpenAI is not set up', '09:00'),
+        ...base, schedule: production('waiting'), setup: setup(['scripts', 'youtube', 'huggingface']), agents: crew('scout', 'waiting', 'OpenAI is not set up', '09:00'),
         run: run('waiting', { series_title: '', core_message: '', candidates: [], error: 'OpenAI is not set up', next_attempt_at: at(TODAY, '09:10') }),
         events: log([TODAY, '09:00', 'scout', 'OPENAI_API_KEY is missing, so the run is waiting', 'warn'], ...OLDER_LOG),
       }

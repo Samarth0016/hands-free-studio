@@ -86,7 +86,6 @@ function Part({ video, playing, onPlay }: { video: Video; playing: boolean; onPl
       )}
       <p className="part-links">
         {video.youtube_url && <Out href={video.youtube_url} name="YouTube" what={`${label}: ${video.title}`} />}
-        {video.drive_url && <Out href={video.drive_url} name="Drive" what={`${label}: ${video.title}`} />}
       </p>
     </div>
   )

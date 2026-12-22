@@ -9,7 +9,7 @@ import numpy as np
 
 from ..config import Settings
 from ..schemas import Line, PartSpec
-from . import demo, ffmpeg, files, gemini_voice, kokoro_voice
+from . import demo, ffmpeg, files, kokoro_voice
 
 Emit = Callable[[str, str, str], None]
 
@@ -27,39 +27,38 @@ class RoleVoice:
     blend: dict[str, float]
     pace: float = 1.0  # above 1 is slower
     echo: str = ""
-    gemini: str = ""
 
 
 ROLES: dict[str, RoleVoice] = {
-    "narrator": RoleVoice({"hm_psi": 1}, gemini="Charon"),
-    "elder": RoleVoice({"hm_psi": 0.6, "bm_george": 0.4}, 1.1, gemini="Schedar"),
-    "villain": RoleVoice({"hm_omega": 0.6, "am_onyx": 0.4}, 1.06, gemini="Algenib"),
-    "spirit": RoleVoice({"hm_psi": 1}, 1.08, "0.8:0.7:70|140:0.28|0.16", gemini="Enceladus"),
-    "male": RoleVoice({"hm_omega": 0.65, "am_michael": 0.35}, gemini="Iapetus"),
-    "hero": RoleVoice({"hm_omega": 1}, gemini="Puck"),
-    "female": RoleVoice({"hf_beta": 1}, gemini="Sulafat"),
-    "heroine": RoleVoice({"hf_alpha": 1}, gemini="Leda"),
-    "mystery_female": RoleVoice({"hf_beta": 0.65, "af_nicole": 0.35}, 1.05, gemini="Vindemiatrix"),
-    "spirit_female": RoleVoice({"hf_alpha": 1}, 1.08, "0.8:0.7:80|160:0.3|0.18", gemini="Achernar"),
+    "narrator": RoleVoice({"hm_psi": 1}),
+    "elder": RoleVoice({"hm_psi": 0.6, "bm_george": 0.4}, 1.1),
+    "villain": RoleVoice({"hm_omega": 0.6, "am_onyx": 0.4}, 1.06),
+    "spirit": RoleVoice({"hm_psi": 1}, 1.08, "0.8:0.7:70|140:0.28|0.16"),
+    "male": RoleVoice({"hm_omega": 0.65, "am_michael": 0.35}),
+    "hero": RoleVoice({"hm_omega": 1}),
+    "female": RoleVoice({"hf_beta": 1}),
+    "heroine": RoleVoice({"hf_alpha": 1}),
+    "mystery_female": RoleVoice({"hf_beta": 0.65, "af_nicole": 0.35}, 1.05),
+    "spirit_female": RoleVoice({"hf_alpha": 1}, 1.08, "0.8:0.7:80|160:0.3|0.18"),
 }
 
-# pace (above 1 is slower), level, and how an acting voice should say it
-EMOTIONS: dict[str, tuple[float, float, str]] = {
-    "neutral": (1.0, 1.0, "natural and conversational"),
-    "calm": (1.05, 0.95, "calm and gentle"),
-    "suspense": (1.06, 0.95, "low and tense, holding something back"),
-    "mystery": (1.06, 0.95, "quiet and intriguing"),
-    "whisper": (1.08, 0.75, "a close whisper"),
-    "sad": (1.08, 0.92, "sad, voice heavy"),
-    "emotional": (1.05, 0.97, "full of feeling, close to tears"),
-    "shocked": (0.97, 1.06, "shocked, breath caught"),
-    "twist": (1.04, 1.04, "slow and weighty, revealing a secret"),
-    "angry": (0.95, 1.08, "angry but controlled"),
-    "excited": (0.94, 1.05, "excited and quick"),
-    "scared": (0.97, 1.0, "frightened and urgent"),
-    "hopeful": (1.0, 1.0, "warm and hopeful"),
-    "realization": (1.05, 1.0, "slowly understanding"),
-    "resolved": (1.04, 1.0, "at peace, warm"),
+# pace (above 1 is slower) and level
+EMOTIONS: dict[str, tuple[float, float]] = {
+    "neutral": (1.0, 1.0),
+    "calm": (1.05, 0.95),
+    "suspense": (1.06, 0.95),
+    "mystery": (1.06, 0.95),
+    "whisper": (1.08, 0.75),
+    "sad": (1.08, 0.92),
+    "emotional": (1.05, 0.97),
+    "shocked": (0.97, 1.06),
+    "twist": (1.04, 1.04),
+    "angry": (0.95, 1.08),
+    "excited": (0.94, 1.05),
+    "scared": (0.97, 1.0),
+    "hopeful": (1.0, 1.0),
+    "realization": (1.05, 1.0),
+    "resolved": (1.04, 1.0),
 }
 
 
@@ -77,15 +76,12 @@ class AudioTrack:
 
 
 # --- one line ---
-def _speak(line: Line, target: Path, settings: Settings, use_gemini: bool) -> None:
+def _speak(line: Line, target: Path, settings: Settings) -> None:
     role = ROLES[line.voice_role]
-    pace, _, style = EMOTIONS[line.emotion]
+    pace, _ = EMOTIONS[line.emotion]
     raw = target.with_name(f".raw-{target.name}")
     try:
-        if use_gemini:
-            raw.write_bytes(gemini_voice.speak(line.line, role.gemini, style, settings))
-        else:
-            kokoro_voice.speak(line.line, role.blend, 0.95 / (role.pace * pace), raw, settings)
+        kokoro_voice.speak(line.line, role.blend, 0.95 / (role.pace * pace), raw, settings)
         with wave.open(str(raw), "rb") as spoken:
             if spoken.getnframes() < spoken.getframerate() * 0.1:
                 raise ffmpeg.MediaError(f"The voice produced no sound for: {line.display[:60]}")
@@ -130,7 +126,7 @@ def _level(samples: np.ndarray, level: float) -> np.ndarray:
     return samples
 
 
-def _speak_all(part: PartSpec, work: Path, settings: Settings, emit: Emit, engine: str) -> list[np.ndarray]:
+def _speak_all(part: PartSpec, work: Path, settings: Settings, emit: Emit, engine: str = "kokoro") -> list[np.ndarray]:
     spoken = []
     for index, line in enumerate(part.dialogue):
         emit("voice", "working", f"Voicing line {index + 1} of {len(part.dialogue)}")
@@ -142,20 +138,12 @@ def _speak_all(part: PartSpec, work: Path, settings: Settings, emit: Emit, engin
                     base = 205 if any(name[1] == "f" for name in ROLES[line.voice_role].blend) else 122
                     write_wav(temp, demo.hum(line.display, base, EMOTIONS[line.emotion][0], RATE))
                 else:
-                    _speak(line, temp, settings, engine == "gemini")
+                    _speak(line, temp, settings)
         spoken.append(_level(read_wav(path)[:, 0], EMOTIONS[line.emotion][1]))
     return spoken
 
 
 def _voices(part: PartSpec, work: Path, settings: Settings, emit: Emit) -> list[np.ndarray]:
-    """Gemini when there is a key, else the built-in voices. One story never mixes the two on purpose."""
-    built_in = work.parent / "built-in-voices"
-    if settings.gemini_voices and settings.gemini_api_key and not settings.demo and not built_in.exists():
-        try:
-            return _speak_all(part, work, settings, emit, "gemini")
-        except Exception as error:  # noqa: BLE001 - whatever goes wrong there, the built-in voices can do the job
-            emit("voice", "warn", f"Gemini could not voice this story, using the built-in voices: {str(error)[:200]}")
-            built_in.touch()
     if not kokoro_voice.ready(settings):
         emit("voice", "working", "Downloading the Hindi voices, about 330 MB, only once")
     try:
@@ -165,7 +153,7 @@ def _voices(part: PartSpec, work: Path, settings: Settings, emit: Emit) -> list[
             raise
         emit("voice", "warn", f"This demo has a hum instead of voices: {error}")
         return _speak_all(part, work, settings, emit, "hum")
-    return _speak_all(part, work, settings, emit, "kokoro")
+    return _speak_all(part, work, settings, emit)
 
 
 # --- ambience ---

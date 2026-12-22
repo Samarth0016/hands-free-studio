@@ -1,7 +1,6 @@
 """Run from backend/: python -m pytest tests/test_media.py. No network, keys or voice models needed; ffmpeg is."""
 import base64
 import io
-import json
 import subprocess
 import time
 import wave
@@ -17,7 +16,7 @@ from PIL import Image
 
 from app.config import Settings
 from app.errors import QuotaError, SetupError
-from app.media import captions, edit, ffmpeg, fonts, gemini_voice, i2v, images, kokoro_voice, render, voices
+from app.media import captions, edit, ffmpeg, fonts, i2v, images, kokoro_voice, render, voices
 from app.schemas import Emotion, PartSpec, VoiceRole
 
 
@@ -323,41 +322,6 @@ def wav(seconds=0.5):
         target.setparams((1, 2, 24000, 0, "NONE", ""))
         target.writeframes((np.sin(np.arange(int(24000 * seconds)) / 20) * 9000).astype(np.int16).tobytes())
     return out.getvalue()
-
-
-def test_gemini_waits_for_the_free_limit(settings):
-    seen, waits = [], []
-
-    def handle(request):
-        seen.append(json.loads(request.content))
-        if len(seen) == 1:
-            return httpx.Response(429, json={"error": {"details": [{"retryDelay": "12s"}]}})
-        sound = base64.b64encode(wav()).decode()
-        return httpx.Response(200, json={"steps": [{"type": "model_output", "content": [{"type": "audio", "data": sound}]}]})
-
-    sound = gemini_voice.speak("नमस्ते", "Puck", "calm", settings, httpx.Client(transport=httpx.MockTransport(handle)), waits.append)
-    assert sound[:4] == b"RIFF" and waits == [13.0]
-    assert seen[0]["generation_config"]["speech_config"] == [{"voice": "Puck"}] and seen[0]["input"][0]["content"][0]["text"] == "नमस्ते"
-
-
-def test_a_story_falls_back_to_built_in_voices_and_stays_there(settings, tmp_path, monkeypatch):
-    live = settings.model_copy(update={"demo": False, "gemini_api_key": "k", "gemini_voices": True})
-    asked, notes = [], []
-
-    def gemini(*_):
-        asked.append(1)
-        if len(asked) == 2:
-            raise ffmpeg.MediaError("limit")
-        return wav()
-
-    monkeypatch.setattr(gemini_voice, "speak", gemini)
-    monkeypatch.setattr(kokoro_voice, "ensure", lambda _: None)
-    monkeypatch.setattr(kokoro_voice, "speak", lambda text, blend, speed, target, _: target.write_bytes(wav()))
-    for number in (1, 2):
-        work = tmp_path / f"p{number}"
-        work.mkdir()
-        voices.build_audio(make_part(part_number=number), work, live, lambda *note: notes.append(note))
-    assert len(asked) == 2 and [n[1] for n in notes].count("warn") == 1
 
 
 def test_music_lifts_only_in_the_last_part():

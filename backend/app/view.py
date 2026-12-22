@@ -21,8 +21,7 @@ def setup(settings: Settings) -> list[dict]:
              "Set GEMINI_API_KEY (free) or OPENAI_API_KEY in .env"),
         item("cloudflare", "Cloudflare Workers AI", bool(settings.cloudflare_account_id and settings.cloudflare_api_token),
              "Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in .env"),
-        item("sheet", "Google Sheet", bool(settings.google_sheet_id), "Set GOOGLE_SHEET_ID in .env"),
-        item("google", "Google sign-in", client and settings.google_token_path.is_file(),
+        item("youtube", "YouTube sign-in", client and settings.google_token_path.is_file(),
              "Run: docker compose run --rm --service-ports signin" if client else "Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env"),
     ]
 
@@ -62,7 +61,7 @@ def video_view(row: dict) -> dict:
     return {
         "part_key": row["part_key"], "title": spec["title"], "part_label": spec["part_label"], "series_title": spec["series_title"],
         "date": row["part_key"][4:14], "status": row["status"],
-        "youtube_url": f"https://youtube.com/shorts/{row['youtube_id']}" if uploaded else "", "drive_url": row["drive_url"],
+        "youtube_url": f"https://youtube.com/shorts/{row['youtube_id']}" if uploaded else "",
         **{k: row[k] if uploaded else None for k in ("views", "likes", "comments")},
         "duration": result.get("duration"), "file_url": f"{media}.mp4" if ready else "", "poster_url": f"{media}.jpg" if ready else "",
     }

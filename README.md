@@ -1,7 +1,7 @@
 # Shorts Swarm
 
 A crew of AI agents makes one two-part Hindi 3D-animated story a day and uploads both parts to YouTube as private Shorts.
-It replaces the n8n workflows `AI youtube scriptwriter` and `YouTube Analytics Sync`.
+The agents are built with LangChain. Stories, videos and numbers live in the app's own database.
 
 One page. A story is made every day by itself, and **Make and upload a video** makes an extra one right away, from script to YouTube.
 The only thing you can change is each agent's system prompt.
@@ -10,13 +10,13 @@ The only thing you can change is each agent's system prompt.
 
 | Time | Who | What |
 |---|---|---|
-| 8:00 AM | Analyst | Syncs views, likes and comments to the Sheet, then writes lessons for the team |
+| 8:00 AM | Analyst | Saves views, likes, comments and watch time in the database, then writes lessons for the team |
 | 9:00 AM | Scout | Reads the anime news feed, used topics, top videos and lessons, and finds 3 story angles |
 | | Writer ×3 | Drafts three stories in parallel |
 | | Critic | Scores them, picks one, and sends it back for up to 2 rewrites until it scores 8 of 10 |
 | | Director | Plans one shot for each line of dialogue |
 | | Publisher | Writes titles, captions and hashtags |
-| | Voice, Artist, Animator, Editor, Uploader | Plain code: Hindi voices, FLUX.2 pictures, free image-to-video, FFmpeg, then Drive, the Sheet and YouTube |
+| | Voice, Artist, Animator, Editor, Uploader | Plain code: Hindi voices, FLUX.2 pictures, free image-to-video, FFmpeg, then YouTube |
 
 These six agents have an editable system prompt: Analyst, Scout, Writer, Critic, Director and Publisher. An edit applies from the
 next run. Output shapes and production rules are enforced in code, so an edit can't break the pipeline.
@@ -26,7 +26,7 @@ next run. Output shapes and production rules are enforced in code, so an edit ca
 The default prompts follow [docs/Tanmay.md](docs/Tanmay.md): start from a human insight, set an expectation, pay it off with a surprise
 that makes sense, leave one emotion, and know who it will be sent to.
 
-- Every story records its hook type, emotion, expectation, payoff and who it is for. They go in the Sheet too.
+- Every story records its hook type, emotion, expectation, payoff and who it is for. They are saved with its numbers.
 - The Critic marks six things: hook, payoff, progress, heart, Hindi and sharing. The weakest one pulls the score down.
 - The Analyst compares watch percentage, shares, new followers, likes and comments across hook types and emotions, then suggests one
   experiment for the next story.
@@ -41,9 +41,7 @@ allowance renews at 5:30 AM India time, then carries on by itself.
 
 ## The Hindi voices
 
-The built-in voices are Kokoro-82M. They are free and run offline after one download of about 330 MB. For voices that act the emotion of
-each line, set `GEMINI_VOICES=1` with a paid Gemini key. A story has more lines than the free tier speaks in a day. If Gemini fails, the
-story uses the built-in voices.
+The built-in voices are Kokoro-82M. They are free and run offline after one download of about 330 MB.
 
 ## Free keys
 
@@ -53,9 +51,9 @@ Every service the app needs has a free allowance:
 |---|---|---|
 | Scripts | [Gemini](https://aistudio.google.com/apikey), `GEMINI_API_KEY` | Reported as 20 requests a day for each Flash model. A story takes about 6 to 10, and two more models take over at the limit |
 | Pictures | [Cloudflare Workers AI](https://dash.cloudflare.com/), `CLOUDFLARE_*` | About two stories a day |
-| Moving shots | [Hugging Face](https://huggingface.co/settings/tokens), `HF_TOKEN`, optional | A few clips a day. Other shots get camera moves |
+| Moving shots | [Hugging Face](https://huggingface.co/settings/tokens), `HF_TOKEN`, optional | Some clips a day. Other shots get camera moves |
 | Voices | None | No limit, they run on this computer |
-| YouTube, Drive, Sheets | [Google Cloud](https://console.cloud.google.com/), `GOOGLE_*` | Far more than this app uses |
+| YouTube | [Google Cloud](https://console.cloud.google.com/), `GOOGLE_*` | Far more than this app uses |
 
 Google decides Gemini's free limits and shows yours in AI Studio. On the free tier it may use the text to improve its products.
 OpenAI is paid. If `OPENAI_API_KEY` is set, the scripts use it instead of Gemini.
@@ -71,15 +69,21 @@ You need Docker Desktop.
 ## Go live
 
 1. Fill in the "needed" values in `.env`. The Cloudflare token needs the Workers AI permission.
-2. In Google Cloud, turn on the YouTube Data, YouTube Analytics, Drive and Sheets APIs. On the OAuth web client, add the redirect URI
+2. In Google Cloud, turn on the YouTube Data and YouTube Analytics APIs. On the OAuth web client, add the redirect URI
    `http://localhost:8765/`.
 3. Set `DEMO=0`, then connect Google once and open the link it prints:
    `docker compose run --rm --service-ports signin`
 4. Run `docker compose up -d`. If it is past 9:00 AM and today has no run yet, one starts right away.
-5. Turn off both n8n workflows, or every day gets made twice.
 
 While the OAuth consent screen is in Testing mode, Google ends the sign-in after 7 days. The run then waits, says so on the page,
 and carries on when you sign in again. Publish the consent screen to avoid that.
+
+## Where things are kept
+
+Everything is in the Docker volume `shorts-swarm_studio`: the database `studio.db` with every story, prompt version, video and its
+numbers, and the finished videos. Working files are deleted when a story is done. `docker compose down -v` would delete it all.
+
+To copy the finished videos and the database to a folder: `docker compose cp backend:/data ./backup`.
 
 ## What happens when something goes wrong
 

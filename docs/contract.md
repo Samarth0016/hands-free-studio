@@ -3,11 +3,11 @@
 One page, two controls: system prompts, and one button that makes and uploads a video. Nothing asks for approval.
 
 ## Crew (ids are fixed)
-LLM agents (editable system prompt): analyst, scout, writer, critic, director, publisher
+LangChain agents (editable system prompt): analyst, scout, writer, critic, director, publisher
 Production workers (code, no prompt): voice, artist, animator, editor, uploader
 
 Flow: analyst (08:00) | 09:00: scout -> writer x3 in parallel -> critic picks/revises -> director (one per part, parallel)
--> publisher -> [per part] voice -> artist -> animator -> editor -> uploader (Drive, YouTube private, Sheet)
+-> publisher -> [per part] voice -> artist -> animator -> editor -> uploader (YouTube, private by default)
 
 ## HTTP (FastAPI on :8000, nginx in the frontend container proxies /api)
 GET /api/state
@@ -21,7 +21,7 @@ GET /api/state
          "series_title":str,"core_message":str,"error":str,"started_at":iso,"finished_at":iso|null,
          "candidates":[{"title","premise","score":number|null,"chosen":bool}]},
  "events": [{"id":int,"ts":iso,"agent":id,"level":"info|warn|error","message":str}],   // newest first, max 60
- "videos": [{"part_key","title","part_label","series_title","date","status","youtube_url","drive_url","views","likes","comments","duration":sec|null,"file_url","poster_url"}] // newest first, max 12, urls may be ""
+ "videos": [{"part_key","title","part_label","series_title","date","status","youtube_url","views","likes","comments","duration":sec|null,"file_url","poster_url"}] // newest first, max 12, urls may be ""
 }
 POST /api/runs -> 202. Starts an extra run (runs.kind = "button"), or carries on with a paused or retrying one.
      422 {"detail": str} when a run is already going or setup is missing

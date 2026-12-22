@@ -122,16 +122,16 @@ def test_gemini_answers_when_there_is_no_openai_key():
 def test_gemini_waits_out_the_minute_limit_and_changes_model_at_the_daily_one():
     llm, seen, waits = gemini_with(limit("PerMinute"), limit("PerDay"), (200, GOOD))
     assert asyncio.run(llm.ask("s", "t", Lessons)).next_experiment == "b"
-    assert [s["model"] for s in seen] == ["gemini-3.8-flash", "gemini-3.8-flash", "gemini-3.6-flash"] and waits == [13.0]
+    assert [s["model"] for s in seen] == ["gemini-3.8-flash", "gemini-3.8-flash", "gemini-3.7-flash"] and waits == [13.0]
     asyncio.run(llm.ask("s", "t", Lessons))
-    assert seen[-1]["model"] == "gemini-3.6-flash"
+    assert seen[-1]["model"] == "gemini-3.7-flash"
 
 
 def test_a_busy_gemini_model_is_left_for_the_next_one():
     busy = 503, [{"error": {"code": 503, "message": "high demand"}}]
     llm, seen, waits = gemini_with(busy, busy, busy, (200, GOOD))
     assert asyncio.run(llm.ask("s", "t", Lessons)).next_experiment == "b"
-    assert [s["model"] for s in seen] == ["gemini-3.8-flash"] * 3 + ["gemini-3.6-flash"] and waits == [5, 10]
+    assert [s["model"] for s in seen] == ["gemini-3.8-flash"] * 3 + ["gemini-3.7-flash"] and waits == [5, 10]
 
 
 def test_a_used_up_day_waits_for_the_next_one():
@@ -140,7 +140,7 @@ def test_a_used_up_day_waits_for_the_next_one():
         with pytest.raises(QuotaError, match="used up") as stop:
             asyncio.run(llm.ask("s", "t", Lessons))
         assert 0 < stop.value.wait_minutes <= 25 * 60 + 6
-    assert len(seen) == 2
+    assert len(seen) == 3
 
 
 @pytest.mark.parametrize(("answer", "error", "text"), [

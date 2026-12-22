@@ -51,7 +51,7 @@ Every service the app needs has a free allowance:
 
 | What | Key | Free allowance |
 |---|---|---|
-| Scripts | [Gemini](https://aistudio.google.com/apikey), `GEMINI_API_KEY` | Reported as 20 requests a day for each Flash model. A story takes about 6 to 10, and a second model takes over at the limit |
+| Scripts | [Gemini](https://aistudio.google.com/apikey), `GEMINI_API_KEY` | Reported as 20 requests a day for each Flash model. A story takes about 6 to 10, and two more models take over at the limit |
 | Pictures | [Cloudflare Workers AI](https://dash.cloudflare.com/), `CLOUDFLARE_*` | About two stories a day |
 | Moving shots | [Hugging Face](https://huggingface.co/settings/tokens), `HF_TOKEN`, optional | A few clips a day. Other shots get camera moves |
 | Voices | None | No limit, they run on this computer |

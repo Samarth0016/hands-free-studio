@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     openai_model: str = "gpt-6.2-sol"  # writer, critic, director
     openai_fast_model: str = "gpt-5.4-mini"  # analyst, scout, publisher
     gemini_api_key: str = ""  # used for the scripts when there is no OpenAI key; the free tier is enough
-    gemini_models: str = "gemini-3.8-flash,gemini-3.6-flash"  # writer, critic, director; the next one takes over at the daily limit
+    gemini_models: str = "gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash"  # writer, critic, director; the next one takes over at the daily limit
     gemini_fast_models: str = "gemini-3.5-flash-lite,gemini-3.1-flash-lite"  # analyst, scout, publisher
     writer_count: int = 3
     pass_score: float = 8.0

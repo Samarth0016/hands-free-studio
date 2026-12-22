@@ -53,7 +53,7 @@ def _wait(error: openai.APIError, attempt: int) -> float:
 class Gemini:
     def __init__(self, settings: Settings, client: openai.AsyncOpenAI | None = None, sleep: Callable[[float], Awaitable[None]] = asyncio.sleep):
         self.settings, self.sleep = settings, sleep
-        self.client = client or openai.AsyncOpenAI(api_key=settings.gemini_api_key, base_url=URL, timeout=300, max_retries=0)
+        self.client = client or openai.AsyncOpenAI(api_key=settings.gemini_api_key, base_url=URL, timeout=180, max_retries=0)
         self.used_up: dict[str, datetime] = {}
 
     async def ask(self, system: str, messages: list[dict], shape: type[BaseModel], fast: bool) -> str | None:

@@ -13,7 +13,7 @@ from .config import Settings
 from .crew import AGENTS, WORKERS
 from .db import DB, now_iso
 from .errors import QuotaError, SetupError
-from .media import kokoro_voice
+from .media import piper_voice
 from .schemas import Lessons
 from .swarm import Production
 from .youtube import YouTube
@@ -50,7 +50,7 @@ class Scheduler:
         self.after_restart()
         if not self.settings.demo:
             try:
-                await asyncio.to_thread(kokoro_voice.ensure, self.settings)
+                await asyncio.to_thread(piper_voice.ensure, self.settings)
             except Exception as e:  # the run itself tries again
                 self.db.event("voice", f"Could not fetch the Hindi voices yet: {e}", "warn")
         while True:

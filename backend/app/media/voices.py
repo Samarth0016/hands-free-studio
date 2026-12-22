@@ -9,7 +9,8 @@ import numpy as np
 
 from ..config import Settings
 from ..schemas import Line, PartSpec
-from . import demo, ffmpeg, files, kokoro_voice
+from . import demo, ffmpeg, files, piper_voice
+from .piper_voice import FEELINGS, Speaker
 
 Emit = Callable[[str, str, str], None]
 
@@ -22,43 +23,22 @@ HOPEFUL_EMOTIONS = {"hopeful", "realization", "resolved", "calm", "emotional"}
 
 
 @dataclass(frozen=True)
-class RoleVoice:
-    """Built-in voice, as a blend of Kokoro speakers. Blending gives a new voice without the damage of pitch shifting."""
-    blend: dict[str, float]
-    pace: float = 1.0  # above 1 is slower
+class RoleVoice(Speaker):
     echo: str = ""
 
 
+# Piper has three Hindi speakers. Body size and pace make ten people of them.
 ROLES: dict[str, RoleVoice] = {
-    "narrator": RoleVoice({"hm_psi": 1}),
-    "elder": RoleVoice({"hm_psi": 0.6, "bm_george": 0.4}, 1.1),
-    "villain": RoleVoice({"hm_omega": 0.6, "am_onyx": 0.4}, 1.06),
-    "spirit": RoleVoice({"hm_psi": 1}, 1.08, "0.8:0.7:70|140:0.28|0.16"),
-    "male": RoleVoice({"hm_omega": 0.65, "am_michael": 0.35}),
-    "hero": RoleVoice({"hm_omega": 1}),
-    "female": RoleVoice({"hf_beta": 1}),
-    "heroine": RoleVoice({"hf_alpha": 1}),
-    "mystery_female": RoleVoice({"hf_beta": 0.65, "af_nicole": 0.35}, 1.05),
-    "spirit_female": RoleVoice({"hf_alpha": 1}, 1.08, "0.8:0.7:80|160:0.3|0.18"),
-}
-
-# pace (above 1 is slower) and level
-EMOTIONS: dict[str, tuple[float, float]] = {
-    "neutral": (1.0, 1.0),
-    "calm": (1.05, 0.95),
-    "suspense": (1.06, 0.95),
-    "mystery": (1.06, 0.95),
-    "whisper": (1.08, 0.75),
-    "sad": (1.08, 0.92),
-    "emotional": (1.05, 0.97),
-    "shocked": (0.97, 1.06),
-    "twist": (1.04, 1.04),
-    "angry": (0.95, 1.08),
-    "excited": (0.94, 1.05),
-    "scared": (0.97, 1.0),
-    "hopeful": (1.0, 1.0),
-    "realization": (1.05, 1.0),
-    "resolved": (1.04, 1.0),
+    "narrator": RoleVoice("pratham"),
+    "elder": RoleVoice("pratham", size=0.95, pace=1.12),
+    "villain": RoleVoice("pratham", size=0.9, pitch=-0.5, pace=1.05),
+    "spirit": RoleVoice("pratham", size=0.96, pace=1.08, echo="0.8:0.7:70|140:0.28|0.16"),
+    "male": RoleVoice("rohan", size=0.95),
+    "hero": RoleVoice("rohan"),
+    "female": RoleVoice("priyamvada"),
+    "heroine": RoleVoice("priyamvada", size=1.05),
+    "mystery_female": RoleVoice("priyamvada", size=0.95, pace=1.06),
+    "spirit_female": RoleVoice("priyamvada", size=1.03, pace=1.08, echo="0.8:0.7:80|160:0.3|0.18"),
 }
 
 
@@ -78,10 +58,9 @@ class AudioTrack:
 # --- one line ---
 def _speak(line: Line, target: Path, settings: Settings) -> None:
     role = ROLES[line.voice_role]
-    pace, _ = EMOTIONS[line.emotion]
     raw = target.with_name(f".raw-{target.name}")
     try:
-        kokoro_voice.speak(line.line, role.blend, 0.95 / (role.pace * pace), raw, settings)
+        piper_voice.speak(line.line, role, FEELINGS[line.emotion], raw, settings)
         with wave.open(str(raw), "rb") as spoken:
             if spoken.getnframes() < spoken.getframerate() * 0.1:
                 raise ffmpeg.MediaError(f"The voice produced no sound for: {line.display[:60]}")
@@ -126,28 +105,28 @@ def _level(samples: np.ndarray, level: float) -> np.ndarray:
     return samples
 
 
-def _speak_all(part: PartSpec, work: Path, settings: Settings, emit: Emit, engine: str = "kokoro") -> list[np.ndarray]:
+def _speak_all(part: PartSpec, work: Path, settings: Settings, emit: Emit, engine: str = "piper") -> list[np.ndarray]:
     spoken = []
     for index, line in enumerate(part.dialogue):
         emit("voice", "working", f"Voicing line {index + 1} of {len(part.dialogue)}")
         path = work / f"line_{index}.wav"
-        key = files.key_of("voice 2", engine, line.line, line.voice_role, line.emotion)
+        key = files.key_of("voice 3", engine, line.line, str(ROLES[line.voice_role]), str(FEELINGS[line.emotion]))
         if not files.is_current(path, key):
             with files.replacing(path, key) as temp:
                 if engine == "hum":
-                    base = 205 if any(name[1] == "f" for name in ROLES[line.voice_role].blend) else 122
-                    write_wav(temp, demo.hum(line.display, base, EMOTIONS[line.emotion][0], RATE))
+                    base = 205 if ROLES[line.voice_role].name == "priyamvada" else 122
+                    write_wav(temp, demo.hum(line.display, base, FEELINGS[line.emotion].pace, RATE))
                 else:
                     _speak(line, temp, settings)
-        spoken.append(_level(read_wav(path)[:, 0], EMOTIONS[line.emotion][1]))
+        spoken.append(_level(read_wav(path)[:, 0], FEELINGS[line.emotion].level))
     return spoken
 
 
 def _voices(part: PartSpec, work: Path, settings: Settings, emit: Emit) -> list[np.ndarray]:
-    if not kokoro_voice.ready(settings):
-        emit("voice", "working", "Downloading the Hindi voices, about 330 MB, only once")
+    if not piper_voice.ready(settings):
+        emit("voice", "working", "Downloading the Hindi voices, about 190 MB, only once")
     try:
-        kokoro_voice.ensure(settings)
+        piper_voice.ensure(settings)
     except ffmpeg.MediaError as error:
         if not settings.demo:
             raise

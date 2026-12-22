@@ -5,18 +5,20 @@ import subprocess
 import time
 import wave
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from typing import get_args
 
 import httpx
 import numpy as np
+import parselmouth
 import pytest
 from PIL import Image
 
 from app.config import Settings
 from app.errors import QuotaError, SetupError
-from app.media import captions, edit, ffmpeg, fonts, i2v, images, kokoro_voice, render, voices
+from app.media import captions, edit, ffmpeg, fonts, i2v, images, piper_voice, render, voices
 from app.schemas import Emotion, PartSpec, VoiceRole
 
 
@@ -54,7 +56,7 @@ def test_demo_render_then_reuse(tmp_path, monkeypatch):
     def offline(*_):
         raise ffmpeg.MediaError("offline")
 
-    monkeypatch.setattr(kokoro_voice, "_download", offline)  # the demo then hums instead of speaking
+    monkeypatch.setattr(piper_voice, "_download", offline)  # the demo then hums instead of speaking
     part, events = make_part(), []
     demo = Settings(demo=True, data_dir=tmp_path / "data")
     result = render.render_part(part, tmp_path, demo, lambda *event: events.append(event))
@@ -300,20 +302,62 @@ def test_voices_are_downloaded_whole(settings):
 
     def handle(request):
         requests.append(str(request.url))
-        half = request.url.path.endswith("model.onnx")
+        half = request.url.path.endswith(".onnx")
         return httpx.Response(200, content=b"half", headers={"content-length": "9"} if half else {})
 
-    with pytest.raises(ffmpeg.MediaError, match="model.onnx"):
-        kokoro_voice.ensure(settings, httpx.Client(transport=httpx.MockTransport(handle)))
-    assert not (settings.voices_dir / "kokoro/model.onnx").exists() and not kokoro_voice.ready(settings)
-    kokoro_voice.ensure(settings, httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, content=b"{}"))))
-    assert kokoro_voice.ready(settings) and all(kokoro_voice.REVISION in url for url in requests)
+    with pytest.raises(ffmpeg.MediaError, match="pratham-medium.onnx"):
+        piper_voice.ensure(settings, httpx.Client(transport=httpx.MockTransport(handle)))
+    assert not (settings.voices_dir / "hi_IN-pratham-medium.onnx").exists() and not piper_voice.ready(settings)
+    piper_voice.ensure(settings, httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, content=b"{}"))))
+    assert piper_voice.ready(settings) and all(piper_voice.REVISION in url for url in requests)
 
 
-def test_every_role_has_a_full_voice():
-    assert set(voices.ROLES) == set(get_args(VoiceRole)) and set(voices.EMOTIONS) == set(get_args(Emotion))
-    for role in voices.ROLES.values():
-        assert sum(role.blend.values()) == pytest.approx(1) and set(role.blend) <= set(kokoro_voice.SPEAKERS)
+def test_every_role_and_emotion_has_a_voice():
+    assert set(voices.ROLES) == set(get_args(VoiceRole)) and set(piper_voice.FEELINGS) == set(get_args(Emotion))
+    assert {role.name for role in voices.ROLES.values()} == set(piper_voice.SPEAKERS)
+    assert len(set(voices.ROLES.values())) == len(voices.ROLES) and len(set(piper_voice.FEELINGS.values())) == len(piper_voice.FEELINGS)
+
+
+def spoken(tmp_path, monkeypatch, settings, feeling):
+    """A stand-in for Piper: a buzz whose pitch waves around 130 Hz, with a silence in the middle."""
+    def read(*_):
+        t = np.arange(int(piper_voice.RATE * 0.8)) / piper_voice.RATE
+        phase = 2 * np.pi * np.cumsum(130 * 2 ** (2 * np.sin(2 * np.pi * 1.5 * t) / 12)) / piper_voice.RATE
+        buzz = sum(np.sin(n * phase) / n for n in range(1, 20)) * np.minimum(1, np.minimum(t, t[::-1]) / 0.03) * 0.2
+        return np.concatenate([buzz, np.zeros(int(piper_voice.RATE * 0.3)), buzz])
+
+    monkeypatch.setattr(piper_voice, "_read", read)
+    target = tmp_path / "line.wav"
+    piper_voice.speak("नमस्ते", piper_voice.Speaker("rohan"), feeling, target, settings)
+    with wave.open(str(target), "rb") as file:
+        samples = np.frombuffer(file.readframes(file.getnframes()), np.int16) / 32768
+    heard = parselmouth.Sound(samples, piper_voice.RATE).to_pitch(pitch_floor=65, pitch_ceiling=420).selected_array["frequency"]
+    heard = 12 * np.log2(heard[heard > 0]) if (heard > 0).any() else np.zeros(1)
+    return len(samples) / piper_voice.RATE, float(np.median(heard)), float(np.ptp(np.percentile(heard, [5, 95])))
+
+
+def test_feelings_change_the_melody_and_pauses(tmp_path, monkeypatch, settings):
+    say = partial(spoken, tmp_path, monkeypatch, settings)
+    length, pitch, melody = say(piper_voice.FEELINGS["neutral"])
+    assert length == pytest.approx(1.9, abs=0.01)
+    excited, sad = say(piper_voice.FEELINGS["excited"]), say(piper_voice.FEELINGS["sad"])
+    assert excited[0] < length < sad[0]  # shorter and longer pauses
+    assert sad[1] < pitch - 1 and excited[1] > pitch + 2
+    assert say(piper_voice.Feeling(melody=1.6))[2] > melody * 1.3 and say(piper_voice.Feeling(melody=0.6))[2] < melody * 0.8
+
+
+@pytest.mark.parametrize("name", piper_voice.FEELINGS)
+def test_no_feeling_makes_the_voice_crack(tmp_path, monkeypatch, settings, name):
+    """Cracks are sudden jumps in the melody, or samples that clip."""
+    spoken(tmp_path, monkeypatch, settings, piper_voice.FEELINGS[name])
+    with wave.open(str(tmp_path / "line.wav"), "rb") as file:
+        samples = np.frombuffer(file.readframes(file.getnframes()), np.int16) / 32768
+    assert 0.9 < np.abs(samples).max() < 0.96
+    heard = parselmouth.Sound(samples, piper_voice.RATE).to_pitch(pitch_floor=65, pitch_ceiling=420).selected_array["frequency"]
+    together = (heard[:-1] > 0) & (heard[1:] > 0)
+    if name != "whisper":  # a whisper has no tone
+        assert together.sum() > 100
+        assert np.abs(12 * np.log2(heard[1:][together] / heard[:-1][together])).max() < 2
 
 
 def wav(seconds=0.5):

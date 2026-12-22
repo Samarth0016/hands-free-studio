@@ -334,6 +334,8 @@ class Production:
 STORY_RULES = (
     f"Production rules: exactly {PARTS} parts with 5 or 6 dialogue turns each, two characters, at most 14 words per turn. "
     "The hook is the first dialogue turn of its part. `line` is Devanagari Hindi with numbers and English words spelled in Devanagari, `display` is the same line in Latin script. `speaker` is a character key in uppercase or NARRATOR. "
+    "`emotion` is how the voice says that line, so it must fit the words. Let each part move through at least three emotions, and keep neutral for plain facts. "
+    "The voice follows punctuation: end questions with ? and outbursts with !, and put a comma where the speaker would catch a breath. "
     "Each speaker keeps one voice_role in both parts and no two speakers share one. "
     "Series title at most 34 characters, in Latin script."
 )

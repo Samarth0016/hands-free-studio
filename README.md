@@ -41,7 +41,11 @@ allowance renews at 5:30 AM India time, then carries on by itself.
 
 ## The Hindi voices
 
-The built-in voices are Kokoro-82M. They are free and run offline after one download of about 330 MB.
+The voices are [Piper](https://github.com/OHF-Voice/piper1-gpl): pratham, rohan and priyamvada. They are free and run offline after one download of about 190 MB.
+
+Piper reads every line in the same neutral way, so the app adds the feeling itself. The writer gives each line one of 15 emotions, and each emotion
+has its own speed, pitch, melody, pauses and tone of voice. An angry line is fast and hard, a sad one is slow and sinks at the end, and a whisper is only breath.
+The settings are in `FEELINGS` in `backend/app/media/piper_voice.py`. A pitch change of more than about 3 semitones starts to sound artificial.
 
 ## Free keys
 

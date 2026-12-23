@@ -22,6 +22,7 @@ BEATS = (6, 9)
 WORDS = (85, 135)  # in the whole reel, for 26 to 40 seconds
 LONGEST = 26  # words in one beat
 HEAVY = 4000  # milliseconds to draw one small still
+LOOKS = 2  # rounds of looking at the scenes even when nothing is wrong with them
 DEVANAGARI = re.compile(r"[\u0900-\u097F]")
 UNSPEAKABLE = re.compile(r"[0-9\u0966-\u096FA-Za-z@#$%&*+=/\\<>\[\](){}_|~^₹]")
 
@@ -295,7 +296,7 @@ class Production:
         takes = self.state["takes"]
         self.db.crew("director", "working", "Taking test pictures of every scene")
         checks = await self.look(dict(enumerate(takes)))
-        while self.state["looks"] < self.settings.scene_rounds and (not self.state["looks"] or any(map(trouble, checks.values()))):
+        while self.state["looks"] < self.settings.scene_rounds and (self.state["looks"] < LOOKS or any(map(trouble, checks.values()))):
             broken = {b + 1 for b, c in checks.items() if c.error}
             self.db.crew("director", "working", f"Looking at the pictures and improving the scenes, round {self.state['looks'] + 1}")
             better = await self.agents.ask(self.prompt("director"), self.screening(takes, checks), Scenes, lambda s, b=broken: check_scenes(s, b, numbers))

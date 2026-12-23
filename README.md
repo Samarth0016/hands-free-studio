@@ -49,7 +49,7 @@ One reel is made at a time. When a run is paused or waiting to retry, the button
 
 | What | Key | Free allowance |
 |---|---|---|
-| Scripts, scenes and voice | [Gemini](https://aistudio.google.com/apikey), `GEMINI_API_KEY` | Reported as 20 requests a day for each Flash model. A reel takes about 8 to 14, and two more models take over at the limit |
+| Scripts, scenes and voice | [Gemini](https://aistudio.google.com/apikey), `GEMINI_API_KEY` | Reported as 20 requests a day for each model. A reel takes about 8 to 14, and four more models take over at the limit |
 | YouTube | [Google Cloud](https://console.cloud.google.com/), `GOOGLE_*` | Far more than this app uses |
 
 Google decides Gemini's free limits and shows yours in AI Studio. Free requests also come last when Google is busy: the run then pauses and tries again

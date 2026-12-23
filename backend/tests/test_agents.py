@@ -14,6 +14,7 @@ from langchain.agents.structured_output import ProviderStrategy
 GOOD = {"what_works": ["a"], "what_to_avoid": [], "next_experiment": "b"}
 BAD = {**GOOD, "next_experiment": "bad"}
 SHAPES = [Lessons, Scouting, Script, Review, Scenes, Listing]
+MODELS = "first,second,third"
 
 
 def failure(code, message="x", status="UNAVAILABLE", **more):
@@ -71,7 +72,7 @@ def server(monkeypatch):
 
 
 def ask(check=None, shape=Lessons, fast=False, **keys):
-    return asyncio.run(Agents(Settings(_env_file=None, **(keys or {"gemini_api_key": "k"}))).ask("the prompt", "the task", shape, check, fast))
+    return asyncio.run(Agents(Settings(_env_file=None, gemini_models=MODELS, **(keys or {"gemini_api_key": "k"}))).ask("the prompt", "the task", shape, check, fast))
 
 
 def no_bad_experiments(answer):
@@ -108,7 +109,7 @@ def test_gemini_gets_the_prompt_the_task_and_the_shape(server):
 def test_an_agent_can_look_at_pictures(server, keys):
     server.answers = [(200, GOOD)]
     task = [{"type": "text", "text": "look"}, {"type": "image", "base64": "AAAA1234", "mime_type": "image/jpeg"}]
-    asyncio.run(Agents(Settings(_env_file=None, **keys)).ask("the prompt", task, Lessons))
+    asyncio.run(Agents(Settings(_env_file=None, gemini_models=MODELS, **keys)).ask("the prompt", task, Lessons))
     sent = json.dumps(server.seen[0][1])
     assert '"look"' in sent and "AAAA1234" in sent and "image/jpeg" in sent
 
@@ -134,13 +135,13 @@ def test_a_cut_off_answer_is_asked_for_again(server):
 def test_the_next_model_takes_over_from_a_busy_one(server):
     server.answers = [failure(503), limit("PerMinute"), failure(503), (200, GOOD)]
     assert ask().next_experiment == "b"
-    assert [model for model, _ in server.seen] == ["gemini-3.8-flash"] * 3 + ["gemini-3.6-flash"] and len(server.waits) == 2
+    assert [model for model, _ in server.seen] == ["first"] * 3 + ["second"] and len(server.waits) == 2
 
 
 def test_a_used_up_model_is_left_at_once(server):
     server.answers = [limit("PerDay"), (200, GOOD)]
     assert ask().next_experiment == "b"
-    assert [model for model, _ in server.seen] == ["gemini-3.8-flash", "gemini-3.6-flash"] and not server.waits
+    assert [model for model, _ in server.seen] == ["first", "second"] and not server.waits
 
 
 @pytest.mark.parametrize(("answer", "error", "text", "calls"), [

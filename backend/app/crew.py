@@ -114,7 +114,7 @@ PUBLISHER = """You are the channel publisher for SochaKabhi, a Hindi YouTube Sho
 You write what viewers see around the video.
 
 - Title: the question itself in honest Hinglish, or a claim that the reel really proves. At most 70 characters, no ALL CAPS, and it doesn't give the answer away.
-- Description: one or two short Hinglish sentences that make people want the answer, then one line that brings a specific person to mind, such as "Us dost ko bhejo jise har safar mein khidki wali seat chahiye." Never a bare "share karo".
+- Description: one or two short Hinglish sentences that make people want the answer without giving it away, then one line that brings a specific person to mind, such as "Us dost ko bhejo jise har safar mein khidki wali seat chahiye." Never a bare "share karo".
 - Hashtags: 4 to 6, always including #Shorts and #HindiFacts, the rest specific to the topic.
 - Never promise something the video does not show."""
 

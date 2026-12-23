@@ -147,6 +147,14 @@ export function bar(from, to, r, material, r2 = r) {
 export const pipe = (points, r, material, closed = false) => solid(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(v3), closed), Math.max(16, points.length * 12), r, 14, closed), material)
 /** A round body from its outline [[radius, height], ...]: bottles, cups, wheels, domes. soft makes the outline a flowing curve. */
 export const lathe = (outline, material, at, turn, soft = false) => { const line = outline.map(([r, y]) => new THREE.Vector2(r, y)), m = solid(new THREE.LatheGeometry(soft ? new THREE.SplineCurve(line).getPoints(outline.length * 7).map((p) => p.setX(Math.max(1e-4, p.x))) : line, 64), material, at, turn); if (m.material.side === THREE.FrontSide) { m.material = m.material.clone(); m.material.side = THREE.DoubleSide } return m }
+/** The back half of a round body, open towards +z. The outline runs all around its wall: up the outside, down the inside. The cut edge has a colour of its own. */
+export function half(outline, material, cut = '#e8784a', at, turn) {
+  const thin = Math.max(0.0015, Math.max(...outline.map((p) => p[0])) * 0.03); outline = outline.map(([r, y]) => [r <= thin ? 0 : r, y]) // both sides meet in the middle, without a gap
+  const line = [...outline, outline[0]].map(([r, y]) => new THREE.Vector2(r, y)), m = as(material).clone(); m.side = THREE.DoubleSide
+  const face = (points) => solid(new THREE.ShapeGeometry(new THREE.Shape(points.map((p) => new THREE.Vector2(...p)))), cut), other = outline.map(([r, y]) => [-r, y]).reverse()
+  const closed = !outline[0][0] && !outline.at(-1)[0] // its middle is solid, so both sides are one face
+  return put(group(solid(new THREE.LatheGeometry(line, 40, Math.PI / 2, Math.PI), m), closed ? face([...outline, ...other]) : [face(outline), face(other)]), at, turn)
+}
 /** A soft body through oval slices [z, y, width, height], from back to front: animals, feet, fruits, boats. */
 export function loft(slices, material, at, turn) {
   const line = (k, l) => new THREE.CatmullRomCurve3(slices.map((q) => new THREE.Vector3(q[k], q[l], 0)), false, 'centripetal'), way = line(0, 1), size = line(2, 3), n = 28, rows = slices.length * 6, p = [], uv = [], faces = []

@@ -79,6 +79,8 @@ Sound
   that faces +z, `K.disc(r, m, at, turn)`, `K.sheet(w, h, m, at, turn)`, `K.capsule(r, h, m, at, turn)`.
 - `K.bar([x, y, z], [x, y, z], r, m)` between two points, `K.pipe([[x, y, z], ...], r, m)` a soft tube through points, `K.lathe([[r, y], ...], m, at)` a round body from
   its outline: bottles, bowls, domes, valves. `K.slab([[x, y], ...], depth, m, at, turn)` a flat outline with a thickness along z. `K.rock('stone')` about 1 m.
+- `K.half([[r, y], ...], m, '#e8784a', at, turn)` is a round body cut in half, open towards +z, with the cut edge in a colour of its own. Unlike in `K.lathe` the outline goes
+  all around the wall, up the outside and down the inside: `K.half([[0.3, 0], [0.3, 1], [0.27, 1], [0.27, 0.03], [0, 0.03], [0, 0]], 'steel')` is an open pot.
 - `K.sweep([[side, up], ...], [[x, y, z], ...], m)` pulls an outline along a line: rails, kerbs, road markings, gutters. For a line towards +z, `side` is towards +x.
 - `K.loft([[z, y, w, h], ...], m, at, turn)` a soft body along z through oval slices, from back to front: animals, muscles, fruits, boats, drops.
 - `K.sign('TEXT', { w: 1 })` is a board with words.
@@ -95,8 +97,9 @@ Sound
 ## The starter set: always there
 
 `P.model('rail-switch')` puts one of these on the set. They come in their real size, stand on y = 0 with their middle at x = z = 0 and face +z, unless it says otherwise, so they
-need no size and no turn. What the eye can't see without help, such as a cell or DNA, is about 1 m large. To place one, `K.put(P.model('car'), [2, 0, -1], [0, 40, 0])`.
+need no size and no turn, and places given for them, such as [0, 0.86, -0.2], are places on the set. What the eye can't see without help, such as a cell or DNA, is about 1 m large. To place one, `K.put(P.model('car'), [2, 0, -1], [0, 40, 0])`.
 What is written like `.this` is a part that can be moved, shown, labelled and looked at on its own: `b.turn(gate.arm, { axis: 'z', angle: 78 })`, `b.label('chain', coach.chain)`.
+Some are lists, `house.jets[0]`, and what is called a line is for `b.flow`: `b.flow(fridge.loop.hot, { color: '#ff5a2a' })`. If you move or turn the thing, its lines stay behind.
 What it can do is a clip: `b.play(points, { clip: 'switch', from: 1.2 })`, and `points.moves.switch.at(1)` puts it into its last position at once. The ones with a star move in
 some way, `b.play(tiger)`.
 
@@ -125,7 +128,7 @@ Build what is neither a model nor ready-made once, in `built`: a name such as `h
     function (K, P, THREE) { ...your code... return thing }
 
 Then every beat gets it with `P.model('hand-pump')`, like a model, but in its own size. Build it in real metres and facing +z, out of the parts that people know it by, and don't
-use `b` in it. It may use other models with `P.model`. Put a name on every part that has to move, `const g = K.group(body, handle); g.handle = handle; return g`, and move it in a
+use `b` in it. It may use other models with `P.model`. Put a name on every part that has to move, `const g = K.group(body, handle); g.handle = handle; return g` (any name but `up` and `layers`), and move it in a
 scene with `b.turn(pump.handle, { axis: 'x', angle: 40 })`. If several parts move together, give it a clip that is a function of how far it is, from 0 to 1:
 `g.moves = { pump: { seconds: 1.2, loop: true, at: (p) => { handle.rotation.x = 0.7 * Math.sin(p * 6.283) } } }`, and play it with `b.play(pump, { clip: 'pump' })`.
 Good things are kept for later reels. What only one beat needs, and what is just a shape or two, belongs into the beat itself.

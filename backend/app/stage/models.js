@@ -20,7 +20,7 @@ async function fetched(id, kit, inside) { try { ready[id] = known[id].made ? awa
 async function built(id, kit, inside) {
   const { default: build } = await import(`./made/${id}.js`).catch(async (e) => { throw e instanceof SyntaxError ? new Error(`line ${(await whereBroken(`./made/${id}.js`)).line}: SyntaxError: ${e.message}`) : e })
   await load(build.toString(), kit, inside)
-  return { build: () => { const o = build(...kit); if (!o?.isObject3D) throw new Error(`the code of '${id}' has to return the thing`); return o } }
+  return { build: () => { const o = build(...kit); if (!o?.isObject3D) throw new Error(`the code of '${id}' has to return the thing`); for (const name of ['layers', 'up']) if (Array.isArray(o[name]) || o[name]?.isObject3D) throw new Error(`a part of '${id}' can't be called '${name}', Three.js uses that name itself`); return o } }
 }
 async function open(id) {
   const { scene, animations } = await new GLTFLoader().loadAsync(`models/${id}.glb`).catch((e) => { throw / 404/.test(e.message) ? new Error('its file could not be downloaded, so take something else') : e }), extra = [], simpler = new Map()
@@ -44,20 +44,24 @@ function tame(m, simpler) {
 }
 const pose = (mixer, clip) => { const a = mixer.clipAction(clip); a.play(); return (t) => { a.time = t % clip.duration; mixer.update(0) } }
 
-/** Turn a body, make it as large as it has to be, and stand it on y = 0 with its middle at x = z = 0. */
-function place(body, m, angles, side, value) {
+/** Turn a body, make it as large as it has to be, and stand it on y = 0 with its middle at x = z = 0. What was built for the starter set stands right already. */
+function place(body, m, angles, side, value, still) {
   const o = group(body), key = JSON.stringify(angles); o.rotation.set(...(Array.isArray(angles) ? angles : [0, angles, 0]).map((d) => d * RAD)); o.updateMatrixWorld(true)
   const box = m.boxes?.[key] ?? new THREE.Box3().setFromObject(o, true); if (m.boxes) m.boxes[key] = box; if (box.isEmpty()) throw new Error('there is nothing to see in it')
   const s = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3()), k = m.build && !side ? 1 : (value ?? 1) / Math.max(1e-9, { height: s.y, width: s.x, length: s.z }[side] ?? Math.max(s.x, s.y, s.z))
-  o.scale.setScalar(k); o.position.set(-c.x * k, -box.min.y * k, -c.z * k); return o
+  o.scale.setScalar(k); if (!still) o.position.set(-c.x * k, -box.min.y * k, -c.z * k); return o
 }
+/** What the code of a built thing gives names to: its parts, lists of parts, and lines for b.flow. */
+const plain = (v) => Array.isArray(v) ? v.length > 0 && v.every((q) => typeof q === 'number' || q?.isObject3D || plain(q)) : v?.constructor === Object && Object.keys(v).length > 0 && Object.values(v).every(plain)
+const named = (body) => { const usual = new THREE.Group(); return Object.entries(body).filter(([name, v]) => !(name in usual) && name !== 'moves' && (v?.isObject3D || plain(v))) }
 /** turn is what it takes to face +z, and the size counts after that turn. What is always there faces +z already, so there a turn is one more. */
 export function model(id, how = {}) {
   const m = ready[id], own = known[id]; if (!m) throw new Error(own ? `write the name '${id}' as a plain text in the code, so that it can be loaded` : `there is no model '${id}'. This reel has: ${[...Object.keys(known).filter((n) => !known[n].always), 'the starter set'].join(', ')}`)
   if (m.error) throw new Error(`the model '${id}' can't be used: ${m.error}`)
-  const side = SIDES.find((s) => how[s] > 0) ?? SIDES.find((s) => own[s] > 0), body = m.build ? m.build() : clone(m.scene), here = place(body, m, (own.always ? null : how.turn) ?? own.turn ?? 0, side, how[side] ?? own[side]), all = group(own.always && how.turn ? place(group(here), { build: true }, how.turn) : here)
+  const side = SIDES.find((s) => how[s] > 0) ?? SIDES.find((s) => own[s] > 0), still = own.always && !!m.build
+  const body = m.build ? m.build() : clone(m.scene), here = place(body, m, (own.always ? null : how.turn) ?? own.turn ?? 0, side, how[side] ?? own[side], still), all = group(own.always && how.turn ? place(group(here), { build: true }, how.turn, undefined, undefined, still) : here)
   copies.set(all, { body, m, id, clips: m.clips ?? Object.entries(body.moves ?? {}).map(([name, move]) => ({ name, duration: move.seconds, ...move })) }); all.updateMatrixWorld(true)
-  for (const [name, part] of Object.entries(body)) if (part?.isObject3D && name !== 'parent') all[name] = part // the parts that a built thing gives names to
+  if (m.build) Object.assign(all, Object.fromEntries(named(body)))
   if (body.moves) all.moves = body.moves
   return all
 }
@@ -94,5 +98,5 @@ export function portrait(id, stage, size) {
   out.width = size * 2; out.height = size; const { gl } = stage, before = [gl.domElement.width, gl.domElement.height]; gl.setSize(size, size, false); gl.toneMappingExposure = 1.05
   ;['front', 'right'].forEach((view, i) => { const a = i * 90 * RAD + 0.8; sun.position.copy(mid).add(new THREE.Vector3(Math.sin(a), 1.1, Math.cos(a)).multiplyScalar(far * 2)); gl.render(room, viewer(box, view)); g.drawImage(gl.domElement, i * size, 0) })
   const triangles = gl.info.render.triangles; gl.setSize(...before, false)
-  return { canvas: out, size: s.toArray().map((v) => Number(v.toPrecision(3))), triangles, clips: clipsOf(all).map((c) => ({ name: c.name, seconds: Number(c.duration.toFixed(2)) })), parts: Object.entries(all).filter(([n, o]) => o?.isObject3D && n !== 'parent').map(([n]) => n) }
+  return { canvas: out, size: s.toArray().map((v) => Number(v.toPrecision(3))), triangles, clips: clipsOf(all).map((c) => ({ name: c.name, seconds: Number(c.duration.toFixed(2)) })), parts: named(all).map(([name]) => name) }
 }

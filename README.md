@@ -43,7 +43,7 @@ by picture on the processor, so no graphics card is needed. A reel has about 1,0
 
 **The 3D things.** What can be filmed comes from four places:
 
-1. The starter set, about 370 things that reels need again and again, in their real size. Some are built in code, such as a railway switch that moves
+1. The starter set, about 430 things that reels need again and again, in their real size. Some are built in code, such as a railway switch that moves
    (`backend/app/stage/stock/*.js`). The others are hand-picked models of a free library (`stock/models.tsv`). The app fetches them once, about 400 MB, in the
    background after its first start.
 2. The free library Objaverse. The app looks through a list of 80,000 of its models for whatever the script talks about, and shows the Director pictures of the best.

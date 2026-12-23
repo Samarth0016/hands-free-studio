@@ -182,7 +182,8 @@ def test_without_internet_the_reason_is_told(studio):
     bad.add("offline")
     with pytest.raises(httpx.ConnectError):
         collection.offer(db, settings, ["elephant", "rail switch"])
-    assert [t.id for t in collection.offer(db, settings, ["elephant", "rail switch"], offline=True)] == ["rail-switch"]
+    offered = collection.offer(db, settings, ["elephant", "rail switch"], offline=True)
+    assert offered[0].id == "rail-switch" and all(t.code for t in offered)  # the elephant would have to be fetched
     collection.bring(collection.stock.things()[:3], settings)  # says nothing, the stage does
 
 

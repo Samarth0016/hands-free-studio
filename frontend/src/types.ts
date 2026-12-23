@@ -1,97 +1,62 @@
-// Shapes from ../docs/contract.md
+export type Visibility = 'private' | 'unlisted' | 'public'
 
-export type AgentStatus = 'idle' | 'working' | 'done' | 'failed' | 'waiting'
-
-export interface CrewMember {
-  id: string
-  name: string
-  kind: 'agent' | 'worker'
-  role: string
-  status: AgentStatus
-  detail: string
-  started_at: string | null
-  finished_at: string | null
-}
-
-export interface SetupItem {
-  key: string
-  label: string
-  ok: boolean
-  required: boolean
-  hint: string
-}
-
-export interface Call {
-  time: string
-  next: string
-  last: string | null
-  last_status: 'done' | 'failed' | 'waiting' | 'skipped' | null
-}
-
-export interface Candidate {
-  title: string
-  premise: string
-  score: number | null
-  chosen: boolean
+export interface Scene {
+  /** What is said in it. */
+  text: string
+  /** Address of the director's test picture, or '' while there is none. */
+  picture: string
+  /** The share that is filmed, 0 to 1. */
+  filmed: number
 }
 
 export interface Run {
   id: number
-  date: string
   status: 'running' | 'retrying' | 'waiting' | 'done' | 'failed'
-  attempt: number
-  max_attempts: number
-  next_attempt_at: string | null
-  title: string
-  question: string
-  error: string
   started_at: string
   finished_at: string | null
-  candidates: Candidate[]
+  /** When a paused run tries again. */
+  goes_on_at: string | null
+  problem: string
+  ideas: string[]
+  question: string
+  doing: string
+  percent: number
+  minutes_left: number
+  scenes: Scene[]
 }
 
-export interface LogEvent {
-  id: number
-  ts: string
-  agent: string
-  level: 'info' | 'warn' | 'error'
-  message: string
-}
-
-export interface Video {
-  part_key: string
+export interface Reel {
+  id: string
   title: string
-  part_label: string
-  series_title: string
-  date: string
-  status: string
-  youtube_url: string
-  views: number | null
-  likes: number | null
-  comments: number | null
-  duration: number | null
-  file_url: string
-  poster_url: string
+  made_at: string
+  youtube_id: string
+  /** '' when it is not on YouTube. */
+  visibility: Visibility | ''
+  views: number
+  likes: number
+  /** Average percent watched, null until YouTube knows it. */
+  watched: number | null
+  /** Address of the file, or '' when it is only on YouTube. */
+  video: string
+  poster: string
 }
 
 export interface AppState {
   now: string
   timezone: string
   demo: boolean
-  /** Who can see new uploads on YouTube. */
-  privacy: 'private' | 'unlisted' | 'public'
-  setup: SetupItem[]
-  schedule: { analytics: Call; production: Call }
-  agents: CrewMember[]
+  channel: { name: string; handle: string }
+  /** Who can see new reels. */
+  visibility: Visibility
+  /** What has to be set up before a reel can be made. */
+  missing: { label: string; hint: string }[]
+  next_reel: string
+  usual_minutes: number
+  /** The reel that is being made, or the last one. */
   run: Run | null
-  events: LogEvent[]
-  videos: Video[]
-}
-
-export interface PromptVersion {
-  version: number
-  prompt: string
-  created_at: string
+  /** Newest first. */
+  reels: Reel[]
+  totals: { reels: number; views: number }
 }
 
 export interface PromptItem {
@@ -103,5 +68,5 @@ export interface PromptItem {
   is_default: boolean
   version: number
   updated_at: string | null
-  history: PromptVersion[]
+  history: { version: number; prompt: string; created_at: string }[]
 }

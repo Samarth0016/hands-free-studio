@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 
 import httpx
 import pytest
-from app import example, library, prompts, scheduler, swarm, view
+from app import example, library, pace, prompts, scheduler, swarm, view
 from app.agents import BadOutput
 from app.config import Settings
 from app.db import DB
@@ -41,8 +41,9 @@ class FakeYouTube(YouTube):
 
         class Tube:
             def videos(self): return self
-            def channels(self): return self
-            def playlistItems(self): return self
+            def reports(self): return self
+            def channels(self): return Channels()
+            def playlistItems(self): return Uploads()
 
             def insert(self, body, **_):
                 def go():
@@ -54,22 +55,24 @@ class FakeYouTube(YouTube):
                     return {"id": new}
                 return FakeCall(go)
 
-            def reports(self): return self
-
             def query(self, metrics, filters, **_):
                 assert metrics == "views,averageViewPercentage,shares,subscribersGained"
                 return FakeCall({"rows": [[i, 120, 71.5, 6, 2] for i in filters.removeprefix("video==").split(",")]})
 
-            def list(self, part, id=None, **_):
-                if part == "contentDetails":
-                    return FakeCall({"items": [{"contentDetails": {"relatedPlaylists": {"uploads": "U"}}}]})
-                if part == "snippet" and "mine" in _:
-                    return FakeCall({"items": [{"snippet": {"title": "SochaKabhi", "customUrl": fake.custom_url}}]})
-                if part == "snippet":
-                    return FakeCall({"items": [
-                        {"snippet": {"title": b["snippet"]["title"], "resourceId": {"videoId": i}}} for i, b in fake.channel.items()]})
-                return FakeCall({"items": [
-                    {"id": i, "statistics": {"viewCount": "120", "likeCount": "9"}, "status": {"privacyStatus": "public"}} for i in id.split(",")]})
+            def list(self, part, id):
+                return FakeCall({"items": [{
+                    "id": i, "snippet": {**fake.channel[i]["snippet"], "thumbnails": {"high": {"url": f"{i}.jpg", "width": 480}, "default": {"url": "small.jpg", "width": 120}}},
+                    "statistics": {"viewCount": "120", "likeCount": "9"}, "status": {"privacyStatus": "public"}} for i in id.split(",") if i in fake.channel]})
+
+        class Channels:
+            def list(self, part, mine):
+                return FakeCall({"items": [{
+                    "snippet": {"title": "SochaKabhi", "customUrl": fake.custom_url}, "contentDetails": {"relatedPlaylists": {"uploads": "U"}}}]})
+
+        class Uploads:
+            def list(self, part, playlistId, maxResults):
+                return FakeCall({"items": [{"snippet": {
+                    "title": b["snippet"]["title"], "publishedAt": "2026-12-20T10:00:00Z", "resourceId": {"videoId": i}}} for i, b in fake.channel.items()]})
         return Tube()
 
 
@@ -99,7 +102,8 @@ def studio(tmp_path, monkeypatch):
         s.filmed.append((timeline, scenes))
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "film_0_0.mp4").write_bytes(b"x")
-        progress(1, 2)
+        progress([round((b["end"] - b["start"]) * 15) for b in timeline["beats"]])  # half of every scene
+        s.page = view.state(s.db, settings)
         return [folder / "film_0_0.mp4"]
 
     def finish(timeline, clips, sounds, voice, mood, folder, video, poster, _settings):
@@ -145,8 +149,39 @@ def test_full_day(studio):
     tick(studio)  # nothing happens twice on one day
     assert len(studio.filmed) == 1 and len(studio.youtube.channel) == 1
     page = view.state(studio.db, studio.settings)
-    assert page["run"]["question"] == example.SCRIPT.question and [c["score"] for c in page["run"]["candidates"]] == [8.7, 6.8, 7.1]
-    assert page["videos"][0]["date"] == run["date"] and page["videos"][0]["file_url"]
+    assert page["run"]["status"] == "done" and page["totals"] == {"reels": 1, "views": 0}
+    reel = page["reels"][0]
+    assert reel["youtube_id"] == "y0" and reel["visibility"] == "private" and reel["video"] == f"/api/media/{reel['id']}.mp4"
+
+
+def test_the_page_shows_a_reel_while_it_is_made(studio):
+    tick(studio)
+    run = studio.page["run"]
+    assert run["status"] == "running" and run["doing"] == "Filming" and len(run["ideas"]) == 3 and run["question"] == example.SCRIPT.question
+    assert 50 < run["percent"] < 90 and 1 <= run["minutes_left"] <= 3  # the stand-ins filmed half of it in no time
+    assert [s["text"] for s in run["scenes"]] == [b.display for b in example.SCRIPT.beats]
+    assert all(s["picture"] and s["filmed"] == pytest.approx(0.5, abs=0.02) for s in run["scenes"])
+    assert studio.page["reels"] == []  # nothing to see on YouTube yet
+    assert set(studio.db.get("pace")) == set(pace.STEPS)  # and now this computer's own pace is known
+
+
+def test_new_reels_are_public_once_someone_says_so(studio):
+    studio.db.set("visibility", "public")
+    tick(studio)
+    assert studio.youtube.channel["y0"]["status"]["privacyStatus"] == "public"
+    page = view.state(studio.db, studio.settings)
+    assert page["visibility"] == page["reels"][0]["visibility"] == "public"
+
+
+def test_the_clock_of_a_run():
+    clock = pace.start({}, "question")
+    assert pace.estimate(clock, {}, 0) == (0, 26)
+    clock = pace.stop({**pace.start(clock, "filming"), "spent": 60})  # a break in the middle of the filming
+    assert clock["since"] is None and clock["broken"] and set(clock["took"]) == {"question"}
+    assert pace.start(clock, "question") is clock  # a finished step that is only looked at again doesn't move it
+    assert pace.estimate(clock, {}, 0.5) == (71, 3)  # another minute of filming, then the finish
+    assert pace.start(clock, "filming")["since"] and pace.start(clock, "finish")["took"]["filming"] == pytest.approx(60, abs=1)
+    assert pace.stop({**clock, "since": "2026-12-01T09:00:00+00:00"}, count=False)["spent"] == clock["spent"]
 
 
 def test_numbers_reach_the_database_and_the_analyst(studio):
@@ -158,8 +193,9 @@ def test_numbers_reach_the_database_and_the_analyst(studio):
     told = studio.agents.calls[-1][2]
     assert "120 views, 9 likes, 0 comments, 71.5 average percent watched, 6 shares" in told
     assert "hook (question)" in told and "surprise: A train of" in told and "Try next" in studio.db.get("lessons")
-    shown = view.state(studio.db, studio.settings)["videos"][0]
-    assert shown["views"] == 120 and shown["status"] == "Uploaded (Public)"  # someone made it public in YouTube Studio
+    page = view.state(studio.db, studio.settings)
+    assert page["reels"][0]["visibility"] == "public"  # someone made it public in YouTube Studio
+    assert page["reels"][0]["views"] == page["totals"]["views"] == 120 and page["channel"] == {"name": "SochaKabhi", "handle": "@SochaKabhi3D"}
 
 
 STORY = {"title": "Chitthi (Part 1/2)", "part_number": 1, "total_parts": 2, "part_label": "PART 1/2", "series_title": "Chitthi", "topic": "A letter", "core_message": "m",
@@ -169,13 +205,14 @@ STORY = {"title": "Chitthi (Part 1/2)", "part_number": 1, "total_parts": 2, "par
 def test_the_agents_know_the_earlier_videos(studio):
     assert library.used_topics(studio.db) == "None yet" and library.best_videos(studio.db) == "No numbers yet" and library.last_reels(studio.db) == "None yet"
     studio.db.run("INSERT INTO videos (part_key, run_id, spec, status, youtube_id, views, created_at) VALUES ('SER-2026-12-23_c_P1', 0, ?, 'x', 'old', 50, '2026-12-23')", json.dumps(STORY))
+    studio.youtube.channel["old"] = {"snippet": {"title": STORY["title"]}}
     tick(studio)
-    studio.db.run("UPDATE videos SET views = 70 WHERE youtube_id = 'y0'")
+    studio.db.run("UPDATE videos SET views = 70 WHERE youtube_id = 'y1'")
     studio.make_now()
     background = json.loads(tick(studio)["state"])["background"]
     assert background["used_topics"] == f"1. {example.SCRIPT.question}" and "(70 views)" in background["top_performers"]
     assert background["last_reels"].startswith("- Kabhi socha hai, rail ki patri")
-    assert "story, part 1 of 2" in library.results(studio.db)[0] and view.state(studio.db, studio.settings)["videos"][-1]["date"] == "2026-12-23"
+    assert "story, part 1 of 2" in library.results(studio.db)[0] and view.state(studio.db, studio.settings)["reels"][-1]["title"] == "Chitthi (Part 1/2)"
 
 
 def test_only_the_finished_reel_is_kept(studio):
@@ -248,6 +285,13 @@ def test_a_story_that_was_being_made_becomes_a_reel(studio, tmp_path):
     assert prompts.current(DB(tmp_path / "t.db"), "writer") == (1, "Write reels")  # only once
 
 
+def test_a_story_that_failed_is_not_news_any_more(studio):
+    studio.db.run("INSERT INTO runs (date, status, state, finished_at) VALUES ('2026-12-23', 'failed', '{\"stories\": []}', '2026-12-23T09:00:00+00:00')")
+    assert view.state(studio.db, studio.settings)["run"] is None
+    studio.make_now()
+    assert view.state(studio.db, studio.settings)["run"]["status"] == "running"
+
+
 def test_retry_resumes_and_gives_up_after_three(studio):
     studio.agents.fail[Scenes] = RuntimeError("boom")
     run = tick(studio)
@@ -301,10 +345,56 @@ def test_upload_that_was_cut_off_is_not_sent_twice(studio):
     assert len(studio.youtube.channel) == 1 and len(studio.filmed) == 1
 
 
+def by_hand(studio, title="Railway track par patthar kyun?"):
+    studio.youtube.channel["hand"] = {"snippet": {"title": title}}
+
+
+def test_videos_that_were_uploaded_by_hand_are_on_the_page_too(studio):
+    by_hand(studio)
+    studio.youtube.sync_numbers(studio.db)
+    tick(studio)
+    studio.youtube.channel["y1"]["snippet"]["title"] = "A better title"  # changed in YouTube Studio
+    studio.youtube.sync_numbers(studio.db)
+    page = view.state(studio.db, studio.settings)
+    assert [(r["title"], r["poster"], r["video"]) for r in page["reels"]][1] == ("Railway track par patthar kyun?", "hand.jpg", "")
+    assert page["reels"][0]["title"] == "A better title" and page["totals"] == {"reels": 2, "views": 240}
+    scout = next(task for shape, _, task in studio.agents.calls if shape is Scouting)
+    assert "1. Railway track par patthar kyun?" in scout  # nobody asks the same question again
+    assert "uploaded by hand" in library.results(studio.db)[0]
+    del studio.youtube.channel["hand"]
+    studio.youtube.sync_numbers(studio.db)
+    assert view.state(studio.db, studio.settings)["totals"]["reels"] == 1
+
+
+def test_the_numbers_are_read_again_when_somebody_comes_back(studio, monkeypatch):
+    monkeypatch.setattr(scheduler, "NUMBERS_PAUSE", 0)
+    read = []
+    monkeypatch.setattr(studio.youtube, "sync_numbers", lambda _: read.append(1))
+
+    async def visit():
+        job = asyncio.create_task(studio.keep_numbers_fresh())
+        for times in (1, 2, 3):
+            await asyncio.sleep(0.05)
+            assert len(read) == times
+            studio.looked_at.set()
+        job.cancel()
+    asyncio.run(visit())
+
+
+def test_reading_the_numbers_during_an_upload_does_not_double_a_reel(studio):
+    studio.youtube.fail_insert = OSError("connection lost")
+    tick(studio)
+    studio.youtube.sync_numbers(studio.db)  # the video did arrive, and looks like one that was uploaded by hand
+    assert len(videos(studio)) == 2
+    skip_wait(studio)
+    tick(studio)
+    assert [v["youtube_id"] for v in videos(studio)] == ["y0"] and len(studio.youtube.channel) == 1
+
+
 def test_nothing_starts_without_setup(studio):
     studio.settings.gemini_api_key = ""
     assert tick(studio) is None
-    assert [i["key"] for i in view.state(studio.db, studio.settings)["setup"] if not i["ok"]] == ["scripts"]
+    assert [m["label"] for m in view.state(studio.db, studio.settings)["missing"]] == ["Gemini or OpenAI"]
 
 
 def test_unsafe_drafts_are_never_made(studio):
@@ -320,7 +410,7 @@ def test_unsafe_drafts_are_never_made(studio):
         return reject(shape, task) if shape is Review else await original(system, task, shape, check, fast)
     studio.agents.ask = ask
     run = tick(studio)
-    assert run["status"] == "retrying" and "rejected" in run["error"]
+    assert run["status"] == "retrying" and "No script got past" in run["error"]
     assert "scripts" not in json.loads(run["state"]) and not studio.filmed
 
 
@@ -363,7 +453,7 @@ def test_the_next_best_script_replaces_one_that_stays_wrong(studio):
 def test_a_reel_with_a_wrong_fact_is_never_made(studio):
     with_mistakes(studio, 7)  # the first judgement, and two rewrites of each of the three scripts
     run = tick(studio)
-    assert run["status"] == "retrying" and "rejected every script" in run["error"] and not studio.filmed
+    assert run["status"] == "retrying" and "No script got past" in run["error"] and not studio.filmed
     skip_wait(studio)
     assert tick(studio)["status"] == "done"
     assert [c[0] for c in studio.agents.calls].count(Scouting) == 2  # with new questions

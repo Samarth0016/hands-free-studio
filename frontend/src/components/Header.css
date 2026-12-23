@@ -1,0 +1,15 @@
+.top { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 5.5rem; }
+.wordmark { font-size: 1.625rem; font-weight: 800; letter-spacing: -0.03em; text-decoration: none; }
+.wordmark span { color: var(--yellow); }
+.top-prompts {
+  min-height: 2.75rem;
+  margin-inline: auto -1rem;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 99px;
+  background: none;
+  color: var(--soft);
+  font-weight: 600;
+}
+.top-prompts:hover { background: rgb(255 255 255 / 0.08); color: var(--ink); }
+@media (max-width: 759px) { .top { min-height: 4.25rem; } .wordmark { font-size: 1.375rem; } }

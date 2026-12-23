@@ -145,7 +145,7 @@ def test_a_used_up_model_is_left_at_once(server):
 
 
 @pytest.mark.parametrize(("answer", "error", "text", "calls"), [
-    (limit("PerDay"), QuotaError, "used up", 3),
+    (limit("PerDay"), QuotaError, "used up. Google gives new ones at (12|1):30 PM$", 3),
     (failure(400, "API key not valid. Please pass a valid API key.", "INVALID_ARGUMENT"), SetupError, "GEMINI_API_KEY", 1),
     (failure(403, "denied", "PERMISSION_DENIED"), SetupError, "GEMINI_API_KEY", 1),
     (failure(404, "not found", "NOT_FOUND"), SetupError, "GEMINI models", 3),

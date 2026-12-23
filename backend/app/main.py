@@ -2,12 +2,13 @@ import asyncio
 import logging
 import re
 from contextlib import asynccontextmanager
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
-from . import prompts, view
+from . import library, prompts, view
 from .config import get_settings
 from .crew import AGENTS
 from .db import DB
@@ -22,9 +23,10 @@ scheduler = Scheduler(db, settings)
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    task = asyncio.create_task(scheduler.forever())
+    tasks = [asyncio.create_task(job()) for job in (scheduler.forever, scheduler.keep_numbers_fresh)]
     yield
-    task.cancel()
+    for task in tasks:
+        task.cancel()
 
 
 app = FastAPI(title="Shorts swarm", lifespan=lifespan)
@@ -40,6 +42,10 @@ async def only_this_page(request: Request, call_next):
 
 class PromptIn(BaseModel):
     prompt: str
+
+
+class VisibilityIn(BaseModel):
+    visibility: Literal["private", "unlisted", "public"]
 
 
 def known(agent_id: str) -> str:
@@ -65,6 +71,28 @@ async def make_now():
     except CantStart as e:
         raise HTTPException(422, str(e)) from e
     return {"started": True}
+
+
+@app.put("/api/visibility")
+def set_visibility(body: VisibilityIn):
+    """Who can see the reels that are uploaded from now on."""
+    db.set("visibility", body.visibility)
+    return {"visibility": body.visibility}
+
+
+@app.post("/api/numbers", status_code=202)
+async def read_numbers():
+    """Somebody opened the page or came back to it, perhaps from making a reel public on YouTube."""
+    scheduler.looked_at.set()
+    return {"asked": True}
+
+
+@app.get("/api/runs/{run_id}/scenes/{beat}.jpg")
+def scene(run_id: int, beat: int):
+    path = library.scene(library.folder(settings, run_id), beat)
+    if not path.is_file():
+        raise HTTPException(404, "Not found")
+    return FileResponse(path, media_type="image/jpeg")
 
 
 @app.get("/api/prompts")

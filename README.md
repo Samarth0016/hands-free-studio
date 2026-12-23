@@ -1,11 +1,9 @@
 # Shorts Swarm
 
 A crew of AI agents makes one Hindi "why" reel a day for SochaKabhi: an everyday question, answered in about 35 seconds by one narrator over
-3D animation. It uploads the reel to YouTube as a private Short. The agents are built with LangChain. Scripts, videos and numbers live in the
-app's own database.
+3D animation. It uploads the reel to YouTube. The agents are built with LangChain. Scripts, videos and numbers live in the app's own database.
 
-One page. A reel is made every day by itself, and **Make and upload a video** makes an extra one right away, from the question to YouTube.
-The only thing you can change is each agent's system prompt.
+One page, one button. A reel is made every day by itself, and the button makes an extra one right away, from the question to YouTube.
 
 ## The crew
 
@@ -40,10 +38,18 @@ A reel has about 1,000 pictures and takes a few minutes to film.
 **An example.** `backend/app/stage/example` holds a complete reel about the stones under railway tracks. The Writer and the Director learn from it,
 and the demo makes it.
 
-## The button
+## The page
 
-One press finds a new question, makes the reel and uploads it. It works at any time and does not replace the daily 9:00 AM reel.
-One reel is made at a time. When a run is paused or waiting to retry, the button says **Try again now** and carries on from where it stopped.
+- **The button.** One press finds a new question, makes the reel and uploads it, at any time. The daily 9:00 AM reel still comes. The button turns into the
+  progress of the reel, with the minutes that are left. When a run is paused, it says **Go on now** and carries on from where it stopped.
+- **The reel in the making.** First the three questions that compete, then the scenes: each one shows its test picture and lights up as it is filmed.
+- **Your reels.** Every video on the channel, also those uploaded by hand, with its views, likes and how much of it people watch. The numbers are
+  read from YouTube every half hour, and when you come back to the page.
+- **Who can see new reels.** The sentence under the button says it and changes it. While they are private, the button says **Create & upload**, and
+  each reel has a link to make it public. When they are public right away, it says **Create & publish**.
+- **System prompts**, at the top right, opens the instructions of the six agents.
+
+One reel is made at a time. The page can be closed, the work goes on as long as the computer and Docker run.
 
 ## Keys
 
@@ -93,7 +99,7 @@ To copy the finished videos and the database to a folder: `docker compose cp bac
 - **A scene can't be drawn.** The Director repairs it. If that doesn't work, the scene next to it stays longer.
 - **An upload is cut off.** The retry looks for the video first, so nothing is uploaded twice.
 
-Uploads stay private until you set `YOUTUBE_PRIVACY=public`. The page has no login, so it only
+Uploads start out private (`YOUTUBE_PRIVACY` in `.env`), until you change that on the page. The page has no login, so it only
 opens on this computer, and other websites can't press its buttons.
 
 ## The stories
@@ -105,5 +111,5 @@ and can use `HF_TOKEN`. The reels need neither. Prompts that were edited for the
 ## Develop
 
 - Tests: `cd backend && pip install -r requirements-dev.txt && python -m pytest`. Needs Python 3.12, FFmpeg and Chromium.
-- Page: `cd frontend && npm install && npm run dev`, with `npm run mock -- running` for sample data.
+- Page: `cd frontend && npm install && npm run dev`, with `npm run mock -- live` for sample data.
 - How the parts talk to each other: [docs/contract.md](docs/contract.md).

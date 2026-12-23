@@ -1,7 +1,7 @@
 """Uploading to YouTube and reading the numbers back. An upload can be repeated safely: a retry looks for the video first."""
 import json
 import logging
-from datetime import date
+from datetime import date, datetime
 
 from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import Request
@@ -68,12 +68,15 @@ class YouTube:
         wanted = self.settings.channel_handle
         if self.settings.demo:
             return wanted
-        found = self._service("youtube", "v3").channels().list(part="snippet", mine=True).execute().get("items", [])
-        real = found[0]["snippet"].get("customUrl", "") if found else ""
+        channel = self._channel(self._service("youtube", "v3"))
+        return self._spelled(channel["snippet"]) if channel else wanted
+
+    def _spelled(self, channel: dict) -> str:
+        wanted, real = self.settings.channel_handle, channel.get("customUrl", "")
         return real if real and real.lower() != wanted.lower() else wanted
 
     @guarded
-    def upload(self, db: DB, spec: Reel) -> None:
+    def upload(self, db: DB, spec: Reel, visibility: str) -> None:
         def save(**fields) -> None:
             db.update("videos", "part_key", spec.part_key, **fields)
 
@@ -84,16 +87,17 @@ class YouTube:
         if row["youtube_id"]:
             return
         youtube = self._service("youtube", "v3")
-        known = {r["youtube_id"] for r in db.all("SELECT youtube_id FROM videos WHERE youtube_id != ''")}
+        known = {r["youtube_id"] for r in db.all("SELECT youtube_id FROM videos WHERE youtube_id != '' AND run_id IS NOT NULL")}
         found = self._find(youtube, spec.title, known) if row["youtube_tried"] else None
         save(youtube_tried=1)
-        privacy = self.settings.youtube_privacy
-        youtube_id = found or self._insert(youtube, spec, json.loads(row["result"])["video_path"])
-        save(youtube_id=youtube_id, status=f"Uploaded ({privacy.title()})")
+        youtube_id = found or self._insert(youtube, spec, json.loads(row["result"])["video_path"], visibility)
+        # The numbers may have been read in the meantime, and then this reel was taken for one that somebody uploaded by hand.
+        db.run("DELETE FROM videos WHERE youtube_id = ? AND run_id IS NULL", youtube_id)
+        save(youtube_id=youtube_id, status=f"Uploaded ({visibility.title()})")
 
-    def _insert(self, youtube, spec: Reel, video: str) -> str:
+    def _insert(self, youtube, spec: Reel, video: str, visibility: str) -> str:
         request = youtube.videos().insert(
-            part="snippet,status", notifySubscribers=False,
+            part="snippet,status", notifySubscribers=visibility == "public",
             body={
                 "snippet": {
                     "title": spec.title, "description": f"{spec.description}\n\n{spec.hashtags}",
@@ -101,7 +105,7 @@ class YouTube:
                     "defaultLanguage": "hi", "defaultAudioLanguage": "hi",
                 },
                 # Always sent: YouTube makes a video public when the privacy status is left out.
-                "status": {"privacyStatus": self.settings.youtube_privacy, "selfDeclaredMadeForKids": False},
+                "status": {"privacyStatus": visibility, "selfDeclaredMadeForKids": False},
             },
             media_body=MediaFileUpload(video, mimetype="video/mp4", resumable=True, chunksize=8 * 1024 * 1024))
         response = None
@@ -110,33 +114,65 @@ class YouTube:
         return response["id"]
 
     @staticmethod
-    def _find(youtube, title: str, known: set[str]) -> str | None:
+    def _channel(youtube) -> dict | None:
+        found = youtube.channels().list(part="snippet,contentDetails", mine=True).execute().get("items", [])
+        return found[0] if found else None
+
+    @staticmethod
+    def _uploads(youtube, channel: dict) -> list[dict]:
+        """The newest videos on the channel, also the private ones and those that were uploaded by hand."""
+        try:
+            return [i["snippet"] for i in youtube.playlistItems().list(
+                part="snippet", playlistId=channel["contentDetails"]["relatedPlaylists"]["uploads"], maxResults=50).execute().get("items", [])]
+        except HttpError as e:
+            if e.resp.status == 404:  # a channel without a video has no such list
+                return []
+            raise
+
+    def _find(self, youtube, title: str, known: set[str]) -> str | None:
         """An upload that was cut off may still have arrived, so look before sending it again."""
-        channels = youtube.channels().list(part="contentDetails", mine=True).execute().get("items", [])
-        if not channels:
-            return None
-        uploads = channels[0]["contentDetails"]["relatedPlaylists"]["uploads"]
-        recent = youtube.playlistItems().list(part="snippet", playlistId=uploads, maxResults=25).execute().get("items", [])
-        found = [i["snippet"]["resourceId"]["videoId"] for i in recent if i["snippet"]["title"] == title]
+        channel = self._channel(youtube)
+        found = [v["resourceId"]["videoId"] for v in self._uploads(youtube, channel) if v["title"] == title] if channel else []
         return next((video for video in found if video not in known), None)
 
     @guarded
     def sync_numbers(self, db: DB) -> None:
-        """Copy the current numbers of every uploaded video into the database, and whether it is public by now."""
-        ids = [r["youtube_id"] for r in db.all("SELECT youtube_id FROM videos WHERE youtube_id != ''")]
-        if not ids:
-            return
+        """Copy what YouTube shows into the database: the channel's name, all its videos, who can see them, and their numbers."""
         youtube = self._service("youtube", "v3")
+        if not (channel := self._channel(youtube)):
+            return
+        db.set("channel", {"name": channel["snippet"]["title"], "handle": self._spelled(channel["snippet"])})
+        for video in self._uploads(youtube, channel):
+            youtube_id, spec = video["resourceId"]["videoId"], {"title": video["title"], "topic": video["title"]}
+            uploaded = datetime.fromisoformat(video["publishedAt"]).isoformat(timespec="seconds")
+            # One statement, because the app may be saving an upload of its own at this moment.
+            db.run("INSERT INTO videos (part_key, spec, status, youtube_id, created_at) SELECT ?, ?, '', ?, ? "
+                   "WHERE NOT EXISTS (SELECT 1 FROM videos WHERE youtube_id = ?)",
+                   f"YOUTUBE-{youtube_id}", json.dumps(spec, ensure_ascii=False), youtube_id, uploaded, youtube_id)
+        ids = [r["youtube_id"] for r in db.all("SELECT youtube_id FROM videos WHERE youtube_id != '' ORDER BY created_at")]
         for start in range(0, len(ids), 50):
-            answer = youtube.videos().list(part="statistics,status", id=",".join(ids[start:start + 50])).execute()
-            for item in answer.get("items", []):
-                views, likes, comments = (int(item.get("statistics", {}).get(k, 0)) for k in ("viewCount", "likeCount", "commentCount"))
-                db.update("videos", "youtube_id", item["id"], views=views, likes=likes, comments=comments, checked_at=now_iso(),
-                          status=f"Uploaded ({item['status']['privacyStatus'].title()})")
+            part = ids[start:start + 50]
+            answer = youtube.videos().list(part="snippet,statistics,status", id=",".join(part)).execute()
+            here = {item["id"]: item for item in answer.get("items", [])}
+            for video in part:
+                if video in here:
+                    self._save_numbers(db, here[video])
+                else:
+                    db.update("videos", "youtube_id", video, status="Removed from YouTube")
         try:
             self._sync_watching(db, ids)
         except Exception as e:  # extra insight only: without it the plain numbers still count
             log.warning("YouTube Analytics gave no watch numbers: %s", e)
+
+    @staticmethod
+    def _save_numbers(db: DB, item: dict) -> None:
+        views, likes, comments = (int(item.get("statistics", {}).get(k, 0)) for k in ("viewCount", "likeCount", "commentCount"))
+        pictures = item["snippet"].get("thumbnails", {})
+        # Somebody may have changed the title in YouTube Studio.
+        spec = {**json.loads(db.one("SELECT spec FROM videos WHERE youtube_id = ?", item["id"])["spec"]), "title": item["snippet"]["title"]}
+        db.update("videos", "youtube_id", item["id"], views=views, likes=likes, comments=comments, checked_at=now_iso(),
+                  status=f"Uploaded ({item['status']['privacyStatus'].title()})", spec=json.dumps(spec, ensure_ascii=False),
+                  thumbnail=max(pictures.values(), key=lambda t: t.get("width", 0))["url"] if pictures else "")
 
     def _sync_watching(self, db: DB, ids: list[str]) -> None:
         """How much people watched, shared and followed."""

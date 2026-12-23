@@ -13,6 +13,16 @@ def folder(settings: Settings, run_id: int) -> Path:
     return settings.root / "reels" / str(run_id)
 
 
+def scene(folder: Path, beat: int) -> Path:
+    """The latest test picture of a scene. It is only there while the reel is being made."""
+    return folder / f"scene_{beat}.jpg"
+
+
+def visibility(db: DB, settings: Settings) -> str:
+    """Who can see new reels on YouTube: private, unlisted or public. The page can change what .env says."""
+    return db.get("visibility") or settings.youtube_privacy
+
+
 def _is_reel(spec: dict) -> bool:
     """The first weeks had stories in two parts. They still count for the numbers, but not as questions that were used."""
     return not spec.get("dialogue")
@@ -41,9 +51,14 @@ def results(db: DB) -> list[str]:
     lines = []
     for row in db.all("SELECT * FROM videos WHERE views > 0 ORDER BY created_at DESC, part_key DESC LIMIT 60")[::-1]:
         spec = json.loads(row["spec"])
-        kind = f"surprise: {spec.get('surprise', spec['core_message'])}" if _is_reel(spec) else f"story, part {spec['part_number']} of {spec['total_parts']}"
         lines.append(
             f"- {spec['title']} | {row['created_at'][:10]} | {row['views']} views, {row['likes']} likes, {row['comments']} comments"
-            + "".join(f", {row[k]:g} {label}" for k, label in WATCH_NUMBERS.items() if row[k] is not None)
-            + f" | {kind} | hook ({spec['hook_type']}): {spec['hook']} | sent to: {spec['share_with']} | topic: {spec['topic']}")
+            + "".join(f", {row[k]:g} {label}" for k, label in WATCH_NUMBERS.items() if row[k] is not None) + f" | {_choices(spec)}")
     return lines
+
+
+def _choices(spec: dict) -> str:
+    if "hook" not in spec:
+        return "uploaded by hand"
+    kind = f"surprise: {spec.get('surprise', spec['core_message'])}" if _is_reel(spec) else f"story, part {spec['part_number']} of {spec['total_parts']}"
+    return f"{kind} | hook ({spec['hook_type']}): {spec['hook']} | sent to: {spec['share_with']} | topic: {spec['topic']}"

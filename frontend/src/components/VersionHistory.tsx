@@ -1,4 +1,4 @@
-import { capitalise, hindi, type Clock } from '../format'
+import { hindi, type Clock } from '../format'
 import type { PromptItem } from '../types'
 
 interface Props {
@@ -9,31 +9,27 @@ interface Props {
 
 export function VersionHistory({ item, clock, onRestore }: Props) {
   const earlier = item.history.filter((entry) => entry.version !== item.version)
+  if (!earlier.length) return null
   return (
-    <section className="history" aria-labelledby="history-title">
-      <h3 id="history-title">Earlier versions</h3>
-      {earlier.length === 0 ? (
-        <p>None yet. Each save keeps the version before it here.</p>
-      ) : (
-        <ol className="scroller" tabIndex={0} aria-labelledby="history-title">
-          {earlier.map((entry) => {
-            const difference = firstDifference(entry.prompt, item.prompt)
-            return (
-              <li key={entry.version}>
-                <div>
-                  <strong>Version {entry.version}</strong>
-                  <span>{capitalise(clock.when(entry.created_at))}</span>
-                </div>
-                <button type="button" onClick={() => onRestore(entry.version, entry.prompt)}>
-                  Restore<span className="visually-hidden"> version {entry.version}</span>
-                </button>
-                <p {...hindi(difference)}>{difference || 'Same text as the current version.'}</p>
-              </li>
-            )
-          })}
-        </ol>
-      )}
-    </section>
+    <details className="history">
+      <summary>Earlier versions</summary>
+      <ol>
+        {earlier.map((entry) => {
+          const difference = firstDifference(entry.prompt, item.prompt)
+          return (
+            <li key={entry.version}>
+              <div>
+                <strong>Version {entry.version}, {clock.when(entry.created_at)}</strong>
+                <p {...hindi(difference)}>{difference || 'The same text as now.'}</p>
+              </div>
+              <button type="button" onClick={() => onRestore(entry.version, entry.prompt)}>
+                Restore<span className="visually-hidden"> version {entry.version}</span>
+              </button>
+            </li>
+          )
+        })}
+      </ol>
+    </details>
   )
 }
 

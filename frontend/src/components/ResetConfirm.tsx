@@ -12,8 +12,8 @@ export function ResetConfirm({ version, onConfirm, onCancel }: Props) {
       aria-labelledby="confirm-text"
       onKeyDown={(event) => event.key === 'Escape' && onCancel()}
     >
-      <p id="confirm-text">Replace version {version} with the default prompt? Version {version} stays in the history.</p>
-      <button type="button" className="primary" onClick={onConfirm}>Reset</button>
+      <p id="confirm-text">Go back to the original prompt? Version {version} stays under earlier versions.</p>
+      <button type="button" className="primary" onClick={onConfirm}>Go back</button>
       <button type="button" autoFocus onClick={onCancel}>Keep version {version}</button>
     </div>
   )

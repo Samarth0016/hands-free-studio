@@ -57,7 +57,7 @@ def narrate(lines: list[str], folder: Path, settings: Settings, emit: Emit, clie
                     return _keep(samples, rate, found, f"{settings.gemini_voice} ({model})", path, times, key)
                 except (Unusable, httpx.HTTPError, MediaError) as error:
                     emit("voice", "warn", f"{model} could not read the script: {error}")
-    emit("voice", "working", "Reading the script with Piper")
+    emit("voice", "working", "Recording the voice")
     pause = np.zeros(int(0.22 * piper_voice.RATE))
     samples = np.concatenate([piece for line in lines for piece in (piper_voice.tell(line, settings), pause)])
     return _keep(samples, piper_voice.RATE, align.align(samples, piper_voice.RATE, lines, settings), "Piper", path, times, key)

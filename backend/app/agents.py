@@ -6,7 +6,9 @@ its daily allowance or is overloaded, the next one takes over.
 import asyncio
 import logging
 from collections.abc import Callable
+from datetime import datetime, time, timedelta
 from typing import TypeVar
+from zoneinfo import ZoneInfo
 
 from langchain.agents import create_agent
 from langchain.agents.middleware import AgentMiddleware, ModelFallbackMiddleware, ModelRetryMiddleware, hook_config
@@ -54,6 +56,12 @@ class ProductionRules(AgentMiddleware):
 
 def _used_up(error: Exception) -> bool:
     return isinstance(error, ModelRateLimitError) and "PerDay" in str(error)
+
+
+def _renewal() -> datetime:
+    """Google counts the free requests by the day in California."""
+    now = datetime.now(ZoneInfo("America/Los_Angeles"))
+    return datetime.combine(now.date() + timedelta(days=1), time(), now.tzinfo)
 
 
 def _no_credit(error: Exception) -> bool:
@@ -117,7 +125,7 @@ class Agents:
         if _no_credit(error):
             return SetupError("The OpenAI account is out of credit")
         if _used_up(error):
-            return QuotaError("Today's free Gemini requests are used up. Google renews them at midnight Pacific time")
+            return QuotaError(f"Today's free Gemini requests are used up. Google gives new ones at {_renewal().astimezone(self.settings.tz):%-I:%M %p}")
         if isinstance(error, ModelError) and error.is_retryable:
             return QuotaError(f"{name} is overloaded right now", BUSY_MINUTES)
         return RuntimeError(f"{name} is not answering: {' '.join(str(error).split())[:200]}")

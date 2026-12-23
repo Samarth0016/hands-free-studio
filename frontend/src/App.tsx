@@ -1,81 +1,36 @@
 import { useEffect, useState } from 'react'
-import { Activity } from './components/Activity'
-import { Crew } from './components/Crew'
-import { Drafts } from './components/Drafts'
-import { NowPanel } from './components/NowPanel'
-import { PromptEditor } from './components/PromptEditor'
-import { TopBar } from './components/TopBar'
-import { Videos } from './components/Videos'
+import { Header } from './components/Header'
+import { Hero } from './components/Hero'
+import { Making } from './components/Making'
+import { Prompts } from './components/Prompts'
+import { Reels } from './components/Reels'
 import { makeClock } from './format'
-import { describeNow } from './headline'
+import { OFFLINE, say } from './say'
 import { useLiveState } from './useLiveState'
-import { usePrompts } from './usePrompts'
 
 export default function App() {
   const { state, skew, offline, refresh } = useLiveState()
-  const prompts = usePrompts(offline)
-  const [selected, setSelected] = useState('analyst')
-  const now = useTicker() + skew
+  const [promptsOpen, setPromptsOpen] = useState(false)
 
-  const clock = state && makeClock(state.timezone, now)
-  const news = state && clock && describeNow(state, clock)
+  const clock = state && makeClock(state.timezone, Date.now() + skew)
+  const moment = offline ? OFFLINE : state && clock && say(state, clock)
+  const making = moment?.making ? state?.run : null
+  const name = state?.channel.name ?? 'SochaKabhi'
 
   useEffect(() => {
-    document.title = news ? `${offline ? 'Offline' : news.brief} – Shorts Swarm` : 'Shorts Swarm'
-  }, [news?.brief, offline])
-
-  if (!state || !clock || !news) {
-    return (
-      <main className="field loading" data-tone="analyst">
-        <div className="wrap" role="status">
-          <h1>{offline ? 'Can’t reach the backend' : 'Loading the call sheet'}</h1>
-          {offline && <p>Nothing has loaded yet. This page keeps trying and fills in by itself once the backend answers.</p>}
-        </div>
-      </main>
-    )
-  }
-
-  const item = prompts.items?.find((prompt) => prompt.agent_id === selected)
+    document.title = making ? `${making.percent}% ${making.question || making.doing}` : name
+  }, [making?.percent, making?.question, making?.doing, name])
 
   return (
     <>
-      <header className="field" data-tone={news.tone}>
-        <TopBar state={state} clock={clock} offline={offline} />
-        <NowPanel state={state} clock={clock} news={news} offline={offline} refresh={refresh} />
-      </header>
+      <Header channel={state?.channel ?? null} onPrompts={() => setPromptsOpen(true)} />
       <main>
-        <Crew
-          tone={news.tone}
-          crew={state.agents}
-          clock={clock}
-          underway={state.run !== null && ['running', 'retrying', 'waiting'].includes(state.run.status)}
-          selected={selected}
-          onSelect={setSelected}
-          prompts={prompts}
-        />
-        {item ? (
-          <PromptEditor key={item.agent_id} item={item} prompts={prompts} clock={clock} />
-        ) : (
-          <p className="wrap editor-missing" role="status">
-            {offline ? 'Prompts load once the backend answers.' : 'Loading prompts'}
-          </p>
-        )}
-        <Videos videos={state.videos} clock={clock} />
-        <div className="wrap two-up">
-          <Drafts run={state.run} clock={clock} />
-          <Activity events={state.events} crew={state.agents} clock={clock} />
-        </div>
+        <Hero state={state} moment={moment} refresh={refresh} />
+        {/* A paused reel keeps its scenes on the page. */}
+        {!offline && state?.run && !state.run.finished_at && <Making run={state.run} />}
+        {state && clock && <Reels state={state} clock={clock} />}
       </main>
+      {clock && <Prompts open={promptsOpen} onClose={() => setPromptsOpen(false)} offline={offline} clock={clock} />}
     </>
   )
-}
-
-/** Moves "4 min ago" along between polls. */
-function useTicker(): number {
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 5_000)
-    return () => window.clearInterval(timer)
-  }, [])
-  return now
 }

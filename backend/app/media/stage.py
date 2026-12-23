@@ -268,7 +268,7 @@ def workers() -> int:
     return max(1, min(os.cpu_count() or 1, int(free / 0.9), 8))
 
 
-def _film(reel: dict, scenes: dict[int, str], piece: Piece, width: int, target: Path, settings: Settings) -> None:
+def _film(reel: dict, scenes: dict[int, str], piece: Piece, width: int, target: Path, settings: Settings, seen: Callable[[], None]) -> None:
     """Every frame of one piece of a beat, as a silent video."""
     args = [
         "ffmpeg", "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-f", "image2pipe", "-c:v", "mjpeg", "-framerate", str(FPS), "-i", "-",
@@ -283,6 +283,7 @@ def _film(reel: dict, scenes: dict[int, str], piece: Piece, width: int, target: 
                 if kind == "frame":
                     encoder.stdin.write(body)
                     frames += 1
+                    seen()
         _, errors = encoder.communicate(timeout=settings.ffmpeg_timeout_seconds)
     except BrokenPipeError as error:
         raise MediaError(f"ffmpeg stopped: {encoder.stderr.read().decode()[-300:]}") from error
@@ -305,19 +306,30 @@ def pieces(reel: dict) -> list[Piece]:
     return found
 
 
-def film(reel: dict, scenes: dict[int, str], folder: Path, settings: Settings, progress: Callable[[int, int], None]) -> list[Path]:
-    """Film the whole reel. Gives silent videos that only have to be joined. Pieces of an earlier try are used again."""
+def film(reel: dict, scenes: dict[int, str], folder: Path, settings: Settings, progress: Callable[[list[int]], None]) -> list[Path]:
+    """Film the whole reel. Gives silent videos that only have to be joined. Pieces of an earlier try are used again.
+    progress hears every few seconds how many frames of each scene there are."""
     todo, clips, keys = pieces(reel), [], []
     for piece in todo:
         clips.append(folder / f"film_{piece.beat}_{piece.first}.mp4")
         keys.append(files.key_of(reel, scenes[piece.beat], piece.first, piece.last, settings.film_width))
     left = [i for i in range(len(todo)) if not files.is_current(clips[i], keys[i])]
-    done = len(todo) - len(left)
-    progress(done, len(todo))
+    filmed, told, lock = [0] * len(reel["beats"]), 0.0, threading.Lock()
+    for i in set(range(len(todo))) - set(left):
+        filmed[todo[i].beat] += todo[i].last - todo[i].first
+    progress(list(filmed))
 
     def one(i: int) -> None:
+        def seen() -> None:
+            nonlocal told
+            with lock:
+                filmed[todo[i].beat] += 1
+                if time.monotonic() - told > 2:
+                    told = time.monotonic()
+                    progress(list(filmed))
+
         with files.replacing(clips[i], keys[i]) as temp:
-            _film(reel, scenes, todo[i], settings.film_width, temp, settings)
+            _film(reel, scenes, todo[i], settings.film_width, temp, settings, seen)
 
     renderer()  # found once, before several browsers start
     with ThreadPoolExecutor(settings.film_workers or workers()) as pool:
@@ -325,9 +337,8 @@ def film(reel: dict, scenes: dict[int, str], folder: Path, settings: Settings, p
         try:
             for job in as_completed(jobs):
                 job.result()
-                done += 1
-                progress(done, len(todo))
         except BaseException:
             pool.shutdown(wait=False, cancel_futures=True)
             raise
+    progress(list(filmed))
     return clips

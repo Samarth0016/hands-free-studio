@@ -4,67 +4,72 @@ import re
 from datetime import datetime, time, timedelta
 from pathlib import Path
 
+from . import library, pace
 from .config import Settings
-from .crew import AGENTS, WORKERS
 from .db import DB
 
+NEWEST = 60  # reels on the page
 
-def setup(settings: Settings) -> list[dict]:
+
+def missing(settings: Settings) -> list[dict]:
+    """What has to be set up before a reel can be made."""
     if settings.demo:
         return []
-
-    def item(key: str, label: str, ok: bool, hint: str) -> dict:
-        return {"key": key, "label": label, "ok": ok, "required": True, "hint": hint}
-
     client = bool(settings.google_client_id and settings.google_client_secret)
-    return [
-        item("scripts", "Gemini or OpenAI", bool(settings.gemini_api_key or settings.openai_api_key),
-             "Set GEMINI_API_KEY (free) or OPENAI_API_KEY in .env"),
-        item("youtube", "YouTube sign-in", client and settings.google_token_path.is_file(),
-             "Run: docker compose run --rm --service-ports signin" if client else "Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env"),
-    ]
+    return [{"label": label, "hint": hint} for ok, label, hint in (
+        (settings.gemini_api_key or settings.openai_api_key, "Gemini or OpenAI", "Set GEMINI_API_KEY (free) or OPENAI_API_KEY in .env"),
+        (client and settings.google_token_path.is_file(), "YouTube sign-in",
+         "Run: docker compose run --rm --service-ports signin" if client else "Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env"),
+    ) if not ok]
 
 
-def missing(settings: Settings) -> list[str]:
-    return [i["label"] for i in setup(settings) if not i["ok"]]
+def next_reel(at: str, now: datetime, handled_today: bool) -> str:
+    reel = datetime.combine(now.date(), time.fromisoformat(at), now.tzinfo)
+    if handled_today or reel <= now:
+        reel = datetime.combine(now.date() + timedelta(days=1), time.fromisoformat(at), now.tzinfo)
+    return reel.isoformat()
 
 
-def next_call(at: str, now: datetime, handled_today: bool) -> str:
-    call = datetime.combine(now.date(), time.fromisoformat(at), now.tzinfo)
-    if handled_today or call <= now:
-        call = datetime.combine(now.date() + timedelta(days=1), time.fromisoformat(at), now.tzinfo)
-    return call.isoformat()
-
-
-def run_view(row: dict | None, settings: Settings) -> dict | None:
-    if not row:
-        return None
+def run_view(row: dict, db: DB, settings: Settings) -> dict:
     state = json.loads(row["state"])
-    scores, chosen = state.get("scores", []), state.get("chosen")
-    drafts = state.get("scripts") or state.get("stories", [])  # stories: from a run of the first weeks
-    candidates = [{
-        "title": d.get("title") or d["series_title"], "premise": d.get("question") or d["topic"],
-        "score": scores[i] if i < len(scores) else None, "chosen": i == chosen,
-    } for i, d in enumerate(drafts)]
+    crew = db.get("crew", {})
+    filming = db.get("filming", {})
+    if filming.get("run") != row["id"]:
+        filming = {}
+    percent, minutes = pace.estimate(state.get("clock", {}), db.get("pace", {}), filming.get("share", 0))
+    working = [crew[m]["detail"] for m in pace.STEP_OF if crew.get(m, {}).get("status") == "working"]
     script = state.get("script") or {}
     return {
-        **{k: row[k] for k in ("id", "date", "status", "attempt", "error", "next_attempt_at", "started_at", "finished_at")},
-        "max_attempts": settings.max_attempts, "candidates": candidates,
-        "title": script.get("title", ""), "question": script.get("question", ""),
+        **{k: row[k] for k in ("id", "status", "started_at", "finished_at")},
+        "goes_on_at": row["next_attempt_at"],
+        # Errors from the system itself mean nothing to the person who reads the page.
+        "problem": "" if re.search(r"\[Errno|Traceback|\w(Error|Exception)\b", row["error"]) else row["error"],
+        "ideas": [i["question"] for i in state.get("ideas", [])],
+        "question": script.get("question", ""),
+        "doing": working[-1] if working else "",
+        "percent": percent, "minutes_left": minutes,
+        "scenes": [{
+            "text": beat["display"], "picture": picture(library.folder(settings, row["id"]), row["id"], n), "filmed": filming.get("scenes", {}).get(str(n), 0),
+        } for n, beat in enumerate(script.get("beats", []))],
     }
 
 
+def picture(folder: Path, run_id: int, beat: int) -> str:
+    path = library.scene(folder, beat)
+    # The time in the address makes the browser fetch a picture again when the director has improved the scene.
+    return f"/api/runs/{run_id}/scenes/{beat}.jpg?t={path.stat().st_mtime_ns // 1_000_000}" if path.is_file() else ""
+
+
 def video_view(row: dict) -> dict:
-    spec, result = json.loads(row["spec"]), json.loads(row["result"])
-    ready = bool(result) and Path(result["video_path"]).is_file()
-    media = f"/api/media/{row['part_key']}"
-    uploaded = bool(row["youtube_id"])
+    result, seen_by = json.loads(row["result"]), re.fullmatch(r"Uploaded \((\w+)\)", row["status"])
+    here = bool(result) and Path(result["video_path"]).is_file()
     return {
-        "part_key": row["part_key"], "title": spec["title"], "part_label": spec["part_label"], "series_title": spec["series_title"],
-        "date": re.search(r"\d{4}-\d\d-\d\d", row["part_key"])[0], "status": row["status"],
-        "youtube_url": f"https://youtube.com/shorts/{row['youtube_id']}" if uploaded else "",
-        **{k: row[k] if uploaded else None for k in ("views", "likes", "comments")},
-        "duration": result.get("duration"), "file_url": f"{media}.mp4" if ready else "", "poster_url": f"{media}.jpg" if ready else "",
+        "id": row["part_key"], "title": json.loads(row["spec"])["title"], "made_at": row["created_at"],
+        "youtube_id": row["youtube_id"], "visibility": seen_by[1].lower() if seen_by else "",
+        **{k: row[k] for k in ("views", "likes", "watched")},
+        # A reel that was uploaded by hand has no file here, only its picture on YouTube.
+        "video": f"/api/media/{row['part_key']}.mp4" if here else "",
+        "poster": f"/api/media/{row['part_key']}.jpg" if here else row["thumbnail"],
     }
 
 
@@ -76,28 +81,17 @@ def media_path(db: DB, part_key: str, kind: str) -> Path | None:
 
 def state(db: DB, settings: Settings) -> dict:
     now = datetime.now(settings.tz)
-    today = now.date().isoformat()
-    run = db.one("SELECT * FROM runs ORDER BY id DESC LIMIT 1")
-    daily = db.one("SELECT * FROM runs WHERE kind = 'daily' ORDER BY date DESC LIMIT 1")
-    job = db.get("analytics", {})
-    crew = db.get("crew", {})
-    blank = {"status": "idle", "detail": "", "started_at": None, "finished_at": None}
-    members = [(i, name, "agent", role) for i, (name, role, _) in AGENTS.items()]
-    members += [(i, name, "worker", role) for i, (name, role) in WORKERS.items()]
-    last_status = {"done": "done", "failed": "failed", "waiting": "waiting"}.get(daily["status"]) if daily else None
+    # Runs from the time of the stories have no clock, and nobody needs to hear about them any more.
+    run = db.one("SELECT * FROM runs WHERE finished_at IS NULL OR state LIKE '%\"clock\"%' ORDER BY status = 'running' DESC, id DESC LIMIT 1")
+    made_today = db.one("SELECT id FROM runs WHERE kind = 'daily' AND date = ?", now.date().isoformat())
+    finished = "(youtube_id != '' AND status != 'Removed from YouTube') OR status IN ('Rendered', 'Demo, not uploaded')"
     return {
-        "now": now.isoformat(timespec="seconds"), "timezone": settings.timezone, "demo": settings.demo, "privacy": settings.youtube_privacy,
-        "setup": setup(settings),
-        "schedule": {
-            "analytics": {
-                "time": settings.analytics_time, "last": job.get("last"), "last_status": job.get("status"),
-                "next": next_call(settings.analytics_time, now, job.get("date") == today and job.get("status") in ("done", "skipped"))},
-            "production": {
-                "time": settings.production_time, "last": daily["started_at"] if daily else None, "last_status": last_status,
-                "next": next_call(settings.production_time, now, bool(daily) and daily["date"] == today)},
-        },
-        "agents": [{"id": i, "name": n, "kind": k, "role": r, **(crew.get(i) or blank)} for i, n, k, r in members],
-        "run": run_view(run, settings),
-        "events": db.all("SELECT * FROM events ORDER BY id DESC LIMIT 60"),
-        "videos": [video_view(r) for r in db.all("SELECT * FROM videos ORDER BY created_at DESC, part_key DESC LIMIT 12")],
+        "now": now.isoformat(timespec="seconds"), "timezone": settings.timezone, "demo": settings.demo,
+        "channel": db.get("channel") or {"name": settings.channel_handle.removeprefix("@"), "handle": settings.channel_handle},
+        "visibility": library.visibility(db, settings),
+        "missing": missing(settings),
+        "next_reel": next_reel(settings.production_time, now, bool(made_today)), "usual_minutes": pace.estimate({}, db.get("pace", {}), 0)[1],
+        "run": run_view(run, db, settings) if run else None,
+        "reels": [video_view(r) for r in db.all(f"SELECT * FROM videos WHERE {finished} ORDER BY created_at DESC, part_key DESC LIMIT {NEWEST}")],
+        "totals": db.one(f"SELECT COUNT(*) AS reels, COALESCE(SUM(views), 0) AS views FROM videos WHERE {finished}"),
     }

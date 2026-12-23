@@ -116,13 +116,14 @@ def test_a_reel_from_voice_to_video(tmp_path, settings):
     short = reel.timeline(LINES[:2], example.WORDS[:2], 5.6, "@SochaKabhi3D")
     seen = []
     scenes = {0: "const o = b.add(P.elephant())\nb.camera({ on: o })", 1: "b.add(K.ball(1, K.mat('steel')))"}
-    clips = stage.film(short, scenes, tmp_path, settings, lambda done, all_: seen.append((done, all_)))
-    assert seen[0] == (0, 2) and seen[-1] == (2, 2)
+    clips = stage.film(short, scenes, tmp_path, settings, seen.append)
+    assert seen[0] == [0, 0] and sum(seen[-1]) == 168
     video, poster = tmp_path / "reel.mp4", tmp_path / "reel.jpg"
     assert reel.finish(short, clips, [[{"name": "thud", "at": 1, "seconds": 0, "level": 1, "pan": 0}], []], spoken, "curious", tmp_path, video, poster, settings) == pytest.approx(5.6, abs=0.05)
     assert ffmpeg.stream(ffmpeg.probe(video, 30), "video")["nb_frames"] == "168" and poster.stat().st_size > 2000
-    stage.film(short, scenes, tmp_path, settings, lambda done, all_: seen.append((done, all_)))
-    assert seen[-1] == (2, 2) and len(seen) == 4  # nothing is filmed twice
+    again = []
+    stage.film(short, scenes, tmp_path, settings, again.append)
+    assert again == [seen[-1], seen[-1]]  # nothing is filmed twice
 
 
 # --- sound ---

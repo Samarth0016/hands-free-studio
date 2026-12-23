@@ -1,0 +1,57 @@
+.sheet {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(100%, 68rem);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  background: var(--solid);
+  color: var(--ink);
+  transform: translateX(100%);
+  transition: transform 0.45s var(--ease), overlay 0.45s allow-discrete, display 0.45s allow-discrete;
+}
+.sheet[open] { transform: none; }
+.sheet::backdrop { background: rgb(13 8 33 / 0.7); opacity: 0; transition: opacity 0.45s, overlay 0.45s allow-discrete, display 0.45s allow-discrete; }
+.sheet[open]::backdrop { opacity: 1; }
+@starting-style {
+  .sheet[open] { transform: translateX(100%); }
+  .sheet[open]::backdrop { opacity: 0; }
+}
+body:has(.sheet[open]) { overflow: hidden; }
+
+.sheet-inside { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: 2rem 2.5rem; align-items: start; padding: 2.5rem clamp(1.25rem, 4vw, 3rem) 4rem; }
+.sheet-head { position: relative; grid-column: 1 / -1; padding-inline-end: 4rem; }
+.sheet-head h2 { font-size: 2.25rem; }
+.sheet-head p { max-width: 42rem; margin-top: 0.75rem; color: var(--soft); }
+.sheet-close {
+  position: absolute;
+  top: -0.25rem;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.08);
+  font-size: 1.25rem;
+}
+.sheet-close:hover { background: rgb(255 255 255 / 0.16); }
+
+.agents { position: sticky; top: 2rem; display: grid; gap: 0.25rem; margin-inline-start: -1rem; }
+.agents button { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 0.75rem; width: 100%; padding: 0.625rem 1rem; border: 0; border-radius: 0.75rem; background: none; text-align: start; font-size: 1.0625rem; font-weight: 600; color: var(--soft); }
+.agents button:hover { color: var(--ink); }
+.agents button[aria-pressed='true'] { background: rgb(255 255 255 / 0.1); color: var(--ink); }
+.agents span { font-size: 0.8125rem; font-weight: 400; }
+
+@media (max-width: 759px) {
+  .sheet-inside { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; padding-top: 1.75rem; }
+  .sheet-head h2 { font-size: 1.75rem; }
+  .agents { position: static; display: flex; margin-inline: calc(-1 * clamp(1.25rem, 4vw, 3rem)); padding-inline: clamp(1.25rem, 4vw, 3rem); overflow-x: auto; scrollbar-width: none; }
+  .agents button { width: auto; white-space: nowrap; }
+}

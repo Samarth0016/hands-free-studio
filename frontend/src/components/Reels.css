@@ -1,0 +1,60 @@
+.reels { padding-bottom: 6rem; }
+.reels-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 2rem; margin-bottom: 1.5rem; }
+.reels-head h2 { font-size: 2rem; }
+.reels-head p { font-size: 1.125rem; color: var(--soft); }
+.reels-head strong { color: var(--ink); }
+.reels-none { max-width: 44rem; font-size: 1.125rem; color: var(--soft); }
+
+.wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr)); gap: 2.5rem clamp(1rem, 1.6vw, 1.5rem); }
+
+.poster { position: relative; aspect-ratio: 9 / 16; overflow: hidden; border-radius: 1.125rem; background: var(--raised); }
+.poster > :is(button, a) { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; background: none; border-radius: inherit; }
+.poster :is(img, video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 0.5s var(--ease); }
+/* YouTube's picture of a reel is wide, with blurred sides that must not show at the edges. */
+.poster img { transform: scale(1.015); }
+.poster video { object-fit: contain; background: #000; }
+.poster .icon-play {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 4rem;
+  height: 4rem;
+  padding: 1.125rem;
+  border-radius: 50%;
+  background: var(--yellow);
+  color: var(--on-yellow);
+  opacity: 0;
+  transform: scale(0.7);
+  transition: opacity 0.2s, transform 0.3s var(--ease);
+}
+.poster > :is(button, a):is(:hover, :focus-visible) img { transform: scale(1.05); }
+.poster > :is(button, a):is(:hover, :focus-visible) .icon-play { opacity: 1; transform: none; }
+.poster > :is(button, a):focus-visible { outline-offset: -4px; }
+
+.tag {
+  position: absolute;
+  bottom: 0.875rem;
+  left: 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: 99px;
+  background: rgb(26 19 54 / 0.86);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  pointer-events: none;
+}
+.tag[data-best='true'] { background: var(--yellow); color: var(--on-yellow); }
+
+.reel h3 { margin-top: 0.875rem; font-size: 1rem; font-weight: 600; line-height: 1.35; }
+.reel h3 a { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; text-decoration: none; }
+.reel h3 a:hover { text-decoration: underline; }
+.reel-views { margin-top: 0.375rem; color: var(--soft); }
+.reel-views strong { font-size: 1.5rem; font-weight: 800; color: var(--ink); letter-spacing: -0.02em; }
+.reel-more { font-size: 0.9375rem; color: var(--soft); }
+.reel-publish { display: inline-block; margin-top: 0.375rem; font-size: 0.9375rem; font-weight: 600; }
+
+@media (max-width: 599px) {
+  .wall { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem 0.875rem; }
+}

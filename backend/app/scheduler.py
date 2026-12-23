@@ -6,7 +6,7 @@ import logging
 from datetime import datetime, time, timedelta
 from pathlib import Path
 
-from . import library, prompts, view
+from . import library, pace, prompts, view
 from .agents import Agents
 from .config import Settings
 from .crew import AGENTS, WORKERS
@@ -20,6 +20,8 @@ from .youtube import YouTube
 log = logging.getLogger(__name__)
 TICK_SECONDS = 15
 RETRY_MINUTES = (10, 30)
+# The views on the page are read again after this many seconds, or when somebody comes back to the page.
+NUMBERS_SECONDS, NUMBERS_PAUSE = 1800, 60
 
 
 def clock(text: str) -> time:
@@ -42,7 +44,7 @@ class Scheduler:
     def __init__(self, db: DB, settings: Settings):
         self.db, self.settings = db, settings
         self.agents, self.youtube = Agents(settings), YouTube(settings)
-        self.wake = asyncio.Event()
+        self.wake, self.looked_at = asyncio.Event(), asyncio.Event()
 
     async def forever(self) -> None:
         self.after_restart()
@@ -60,13 +62,26 @@ class Scheduler:
                 await asyncio.wait_for(self.wake.wait(), TICK_SECONDS)
             self.wake.clear()
 
+    async def keep_numbers_fresh(self) -> None:
+        """Views, likes and visibility for the page, also while a reel is being made."""
+        while True:
+            self.looked_at.clear()
+            if not self.settings.demo and not view.missing(self.settings):
+                try:
+                    await asyncio.to_thread(self.youtube.sync_numbers, self.db)
+                except Exception as e:
+                    log.warning("YouTube gave no new numbers: %s", e)
+            await asyncio.sleep(NUMBERS_PAUSE)
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self.looked_at.wait(), NUMBERS_SECONDS)
+
     def make_now(self) -> None:
         """The button: a new reel from question to YouTube, or another go at one that is paused."""
         if missing := view.missing(self.settings):
-            raise CantStart(f"Set up {', '.join(missing)} first")
+            raise CantStart(f"Set up {', '.join(m['label'] for m in missing)} first")
         open_runs = self.db.all("SELECT status FROM runs WHERE status IN ('running', 'retrying', 'waiting')")
         if any(r["status"] == "running" for r in open_runs):
-            raise CantStart("A video is already being made")
+            raise CantStart("A reel is already being made")
         if open_runs:
             self.db.run("UPDATE runs SET next_attempt_at = NULL WHERE status IN ('retrying', 'waiting')")
         else:
@@ -118,11 +133,14 @@ class Scheduler:
             return self.close(run, run["error"] or "The run kept being interrupted")
         self.db.update("runs", "id", run["id"], status="running", attempt=number, next_attempt_at=None, error="")
         production = Production(self.db, self.settings, self.agents, self.youtube, run)
+        if state.get("clock", {}).get("since"):  # the app was closed in the middle of a step
+            production.keep(clock=pace.stop(state["clock"], count=False))
         if "prompts" not in production.state:
             production.keep(prompts=prompts.snapshot(self.db))
         try:
             await production.produce()
         except Exception as e:
+            production.keep(clock=pace.stop(production.state.get("clock", {})))
             if waiting := pause(e):
                 reason, minutes = waiting
                 self.stop_crew("waiting", reason)
@@ -136,6 +154,9 @@ class Scheduler:
             self.db.update("runs", "id", run["id"], status="retrying", error=str(e)[:500], next_attempt_at=later(wait))
         else:
             self.db.update("runs", "id", run["id"], status="done", finished_at=now_iso(), error="")
+            clock = pace.start(production.state["clock"], "done")
+            if not clock["broken"]:
+                self.db.set("pace", clock["took"])
             self.clean_up(run)
 
     def signed_in_since(self, paused_at: str | None) -> bool:

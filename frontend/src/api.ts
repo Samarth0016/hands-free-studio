@@ -1,4 +1,4 @@
-import type { AppState, PromptItem } from './types'
+import type { AppState, PromptItem, Visibility } from './types'
 
 /** The backend answered and said no; the message is written for the reader. */
 export class RejectedError extends Error {}
@@ -24,17 +24,24 @@ function readDetail(detail: unknown): string {
 
 export const fetchState = (signal: AbortSignal) => request<AppState>('/api/state', { signal })
 
-/** Starts a new video from script to upload, or carries on with a paused one. */
-export const makeVideo = () => request<unknown>('/api/runs', { method: 'POST' })
+/** Makes a new reel from question to YouTube, or goes on with a paused one. */
+export const makeReel = () => request<unknown>('/api/runs', { method: 'POST' })
+
+/** Asks for fresh numbers from YouTube. They arrive with one of the next states. */
+export const askForNumbers = () => request<unknown>('/api/numbers', { method: 'POST' })
+
+const put = (body: unknown): RequestInit => ({
+  method: 'PUT',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+})
+
+export const saveVisibility = (visibility: Visibility) => request<unknown>('/api/visibility', put({ visibility }))
 
 export const fetchPrompts = () => request<PromptItem[]>('/api/prompts')
 
 export const savePrompt = (agentId: string, prompt: string) =>
-  request<PromptItem>(`/api/prompts/${agentId}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt }),
-  })
+  request<PromptItem>(`/api/prompts/${agentId}`, put({ prompt }))
 
 export const resetPrompt = (agentId: string) =>
   request<PromptItem>(`/api/prompts/${agentId}/reset`, { method: 'POST' })

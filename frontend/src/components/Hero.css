@@ -1,0 +1,34 @@
+.hero {
+  --mascot: 13.5rem;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: clamp(3rem, 7vw, 6.5rem);
+  align-items: center;
+  min-height: 31rem;
+  padding: 1rem clamp(0rem, 4vw, 4rem) 2.5rem;
+}
+.hero[data-making='true'] { --mascot: 9.5rem; min-height: 22rem; }
+
+.hero-words { position: relative; display: grid; justify-items: start; }
+.hero h1 { max-width: 17ch; font-size: clamp(2.5rem, 5vw, 4.5rem); }
+.hero[data-making='true'] h1 { max-width: 24ch; font-size: clamp(2rem, 3.9vw, 3.5rem); }
+.hero h1 > span { display: block; }
+.hero-text { max-width: 44rem; margin-block: 1.125rem 2rem; font-size: 1.1875rem; color: var(--soft); }
+.hero[data-making='true'] .hero-text { order: 1; margin-block: 1.125rem 0; }
+.hero-who { margin-top: 1.25rem; color: var(--soft); }
+.hero[data-making='true'] .hero-who { order: 2; margin-top: 0.25rem; }
+.hero[data-making='true'] .make { margin-top: 1.75rem; }
+.hero-problem { margin-top: 1rem; color: var(--alarm); font-weight: 600; }
+
+.hero code { display: block; width: fit-content; margin-block: 0.625rem; padding: 0.625rem 1rem; user-select: all; }
+.hero-missing { display: grid; gap: 1.25rem; }
+.hero-missing strong { display: block; font-size: 1.25rem; }
+
+@media (max-width: 759px) {
+  .hero, .hero[data-making='true'] { --mascot: 5.5rem; grid-template-columns: auto minmax(0, 1fr); gap: 0 1.375rem; min-height: 0; padding: 0.75rem 0 2.75rem; }
+  .hero-words { display: contents; }
+  .hero h1, .hero[data-making='true'] h1 { font-size: clamp(1.75rem, 8.6vw, 2.5rem); }
+  .hero-words > :not(h1, .visually-hidden) { grid-column: 1 / -1; }
+  .hero-text { font-size: 1.0625rem; margin-block: 1.75rem 1.25rem; }
+  .hero .make { width: 100%; }
+}

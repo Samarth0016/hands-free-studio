@@ -1,0 +1,69 @@
+.ideas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1rem; padding-bottom: 4rem; }
+.ideas li {
+  padding: 1.5rem 1.625rem 1.75rem;
+  border-radius: 1.25rem;
+  background: var(--raised);
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.35;
+  animation: arrive 0.6s var(--ease) backwards;
+}
+.ideas li:nth-child(2) { animation-delay: 0.12s; }
+.ideas li:nth-child(3) { animation-delay: 0.24s; }
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(var(--scenes), minmax(0, 1fr));
+  gap: clamp(0.625rem, 1.1vw, 1rem);
+  padding-bottom: 4rem;
+}
+.board li { animation: arrive 0.6s var(--ease) calc(var(--turn) * 60ms) backwards; }
+.board p {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  margin-top: 0.75rem;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--soft);
+}
+
+.frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  border-radius: 0.875rem;
+  background: var(--raised);
+}
+.frame span { font-size: 2rem; font-weight: 800; color: var(--line); }
+.frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: grayscale(0.75) brightness(0.42); animation: appear 0.8s; }
+.frame .lit { filter: none; clip-path: inset(0 calc(100% - var(--filmed)) 0 0); transition: clip-path 2s linear; }
+/* The edge between what is filmed and what is not. */
+.frame[data-filming='true']::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: var(--filmed);
+  width: 3px;
+  background: var(--yellow);
+  box-shadow: 0 0 14px 2px rgb(255 217 46 / 0.7);
+  transition: left 2s linear;
+}
+
+@keyframes arrive { from { opacity: 0; transform: translateY(18px); } }
+@keyframes appear { from { opacity: 0; } }
+
+@media (max-width: 899px) {
+  .board {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 8.25rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    width: 100%;
+    padding-inline: var(--gutter);
+  }
+}

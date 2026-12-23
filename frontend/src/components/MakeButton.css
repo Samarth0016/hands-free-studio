@@ -1,0 +1,65 @@
+.make {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(100%, 27rem);
+  height: 4.75rem;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 99px;
+  color: var(--on-yellow);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  /* Glossy like the mascot, and lit from the same side. */
+  background: linear-gradient(#ffe45e, #ffcf26 55%, #ffbe1c);
+  box-shadow:
+    inset 0 2px 1px rgb(255 255 255 / 0.65),
+    inset 0 -7px 12px rgb(226 130 0 / 0.38),
+    0 14px 40px -10px rgb(255 206 40 / 0.55);
+  transition: transform 0.18s var(--ease), box-shadow 0.25s, filter 0.25s;
+}
+.make:hover { filter: brightness(1.05); transform: translateY(-2px); }
+.make:active { transform: scale(0.975); }
+
+.make[data-making='true'] {
+  background: #1a1238;
+  box-shadow: inset 0 0 0 2px rgb(255 217 46 / 0.4);
+  color: var(--yellow);
+  filter: none;
+  transform: none;
+}
+
+.make-words {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-inline: 2rem;
+  font-size: 1.25rem;
+  white-space: nowrap;
+}
+.make-doing { overflow: hidden; text-overflow: ellipsis; }
+.make-filled {
+  color: var(--on-yellow);
+  background: linear-gradient(#ffe45e, #ffcf26 55%, #ffbe1c);
+  clip-path: inset(0 calc(100% - var(--percent)) 0 0 round 0 99px 99px 0);
+  transition: clip-path 2s linear;
+}
+/* A light runs along the finished part: something is happening even while the number stands still. */
+.make-filled::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.5) 50%, transparent 70%) no-repeat;
+  background-size: 40% 100%;
+  animation: shine 2.8s ease-in-out infinite;
+}
+@keyframes shine { from { background-position: -80% 0; } to { background-position: 180% 0; } }
+@media (max-width: 599px) {
+  .make { height: 4.25rem; font-size: 1.375rem; }
+  .make-words { padding-inline: 1.5rem; font-size: 1.125rem; }
+}

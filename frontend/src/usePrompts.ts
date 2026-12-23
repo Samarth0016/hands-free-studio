@@ -128,10 +128,10 @@ export function usePrompts(offline: boolean) {
             : { ...all, [id]: { text, base: saved.version } }
         })
         const newer = latest.current[id]?.text
-        const more = newer !== undefined && newer !== sent ? 'What you typed since is not saved yet.' : 'Used from the next run.'
+        const more = newer !== undefined && newer !== sent ? 'What you typed since is not saved yet.' : 'It counts from the next reel.'
         note(id, { kind: 'info', text: `Saved as version ${saved.version}. ${more}` })
       },
-      'Couldn’t save: the backend didn’t answer. Your edit is still here.',
+      'That wasn’t saved, the studio didn’t answer. Your change is still here.',
     )
   }
 
@@ -141,11 +141,11 @@ export function usePrompts(offline: boolean) {
     void send(
       id,
       () => resetPrompt(id),
-      (saved) => {
+      () => {
         setDrafts((all) => without(all, id))
-        note(id, { kind: 'info', text: `Back to the default, as version ${saved.version}. Used from the next run.`, undo })
+        note(id, { kind: 'info', text: 'This is the original prompt again. It counts from the next reel.', undo })
       },
-      'Couldn’t reset: the backend didn’t answer. Nothing changed.',
+      'The studio didn’t answer. Nothing changed.',
     )
   }
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { fetchState } from './api'
+import { askForNumbers, fetchState } from './api'
 import type { AppState } from './types'
 
 const LIVE = 2_000
@@ -18,10 +18,7 @@ export interface Live extends Snapshot {
   refresh: () => void
 }
 
-const isBusy = (state: AppState) =>
-  state.run?.status === 'running' || state.agents.some((agent) => agent.status === 'working')
-
-/** Polls /api/state: fast while something runs, slow otherwise, not at all while the tab is hidden. */
+/** Polls /api/state: fast while a reel is made, slow otherwise, not at all while the tab is hidden. */
 export function useLiveState(): Live {
   const [live, setLive] = useState<Snapshot>({ state: null, skew: 0, offline: false })
   const pollNow = useRef(() => {})
@@ -40,7 +37,7 @@ export function useLiveState(): Live {
         const state = await fetchState(mine.signal)
         if (mine.signal.aborted) return
         misses = 0
-        delay = isBusy(state) ? LIVE : QUIET
+        delay = state.run?.status === 'running' ? LIVE : QUIET
         setLive({ state, skew: Date.parse(state.now) - Date.now(), offline: false })
       } catch {
         if (mine.signal.aborted) return
@@ -57,7 +54,12 @@ export function useLiveState(): Live {
     }
 
     pollNow.current = () => void poll()
-    const onVisibility = () => (document.hidden ? stop() : void poll())
+    function onVisibility() {
+      if (document.hidden) return stop()
+      void poll()
+      // Whoever comes back may have made a reel public in the meantime.
+      askForNumbers().catch(() => {})
+    }
     document.addEventListener('visibilitychange', onVisibility)
     onVisibility()
     return () => {

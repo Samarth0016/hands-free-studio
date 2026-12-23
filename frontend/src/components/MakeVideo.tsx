@@ -9,7 +9,7 @@ interface Props {
   refresh: () => void
 }
 
-/** One press takes a new story from script to YouTube. */
+/** One press takes a new reel from the question to YouTube. */
 export function MakeVideo({ state, offline, refresh }: Props) {
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState('')
@@ -43,7 +43,7 @@ export function MakeVideo({ state, offline, refresh }: Props) {
 
 function offer({ run, setup, demo, privacy }: AppState): { label: string; note: string; ready: boolean } {
   if (run?.status === 'running') {
-    const ending = demo ? 'Nothing reaches YouTube in demo mode.' : `Both parts go to YouTube as ${privacy} when they are ready.`
+    const ending = demo ? 'Nothing reaches YouTube in demo mode.' : `The reel goes to YouTube as ${privacy} when it is ready.`
     return { label: 'Making a video', note: `${ending} You can close this page.`, ready: false }
   }
   if (setup.some((item) => item.required && !item.ok)) {
@@ -52,10 +52,10 @@ function offer({ run, setup, demo, privacy }: AppState): { label: string; note: 
   if (run?.status === 'retrying' || run?.status === 'waiting') {
     return { label: 'Try again now', note: 'Carries on from where it stopped.', ready: true }
   }
-  if (demo) return { label: 'Make a demo video', note: 'Runs the whole crew with stand-ins and uploads nothing.', ready: true }
+  if (demo) return { label: 'Make a demo video', note: 'Films the sample reel with canned answers and uploads nothing.', ready: true }
   return {
     label: 'Make and upload a video',
-    note: `Writes a new story, makes both parts and uploads them to YouTube as ${privacy}.`,
+    note: `Finds a new question, makes the reel and uploads it to YouTube as ${privacy}.`,
     ready: true,
   }
 }

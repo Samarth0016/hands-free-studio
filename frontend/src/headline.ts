@@ -38,7 +38,7 @@ export function describeNow(state: AppState, clock: Clock): Now {
       `${list(working.map((member) => member.name))} working`,
     )
   }
-  if (run?.status === 'running') return run.attempt ? say('Between steps', [attempt], reached) : say('Starting a new story', [], first)
+  if (run?.status === 'running') return run.attempt ? say('Between steps', [attempt], reached) : say('Starting a new reel', [], first)
   if (run?.status === 'retrying') {
     return say(retryAt ? `Trying again at ${retryAt}` : 'Trying again soon', [problem, attempt], reached)
   }
@@ -52,7 +52,7 @@ export function describeNow(state: AppState, clock: Clock): Now {
   if (run?.status === 'failed') {
     const day = clock.dayName(run.date)
     const failed = `${capitalise(day)}’s run failed`
-    if (day === 'today') return say(failed, [problem, `${nextCall}, with a new story.`], 'failed')
+    if (day === 'today') return say(failed, [problem, `${nextCall}, with a new question.`], 'failed')
     return say(nextCall, [`${/^\d/.test(day) ? `The run on ${day} failed` : failed}.`, problem], first)
   }
   if (missing) return say('Setup needed before the next run', [`${nextCall}.`], first)
@@ -62,7 +62,7 @@ export function describeNow(state: AppState, clock: Clock): Now {
   return say(nextCall, [], first)
 }
 
-/** "Drafting 3 stories" -> "Writer is drafting 3 stories". Long or oddly shaped details stay out of the headline. */
+/** "Writing 3 scripts" -> "Writer is writing 3 scripts". Long or oddly shaped details stay out of the headline. */
 function doing(member: CrewMember): string {
   const detail = member.detail.trim().replace(/[.…]+$/, '')
   const reads = /^[A-Z][a-z]+ing\b/.test(detail) && detail.length <= 60

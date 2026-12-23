@@ -3,7 +3,6 @@ import asyncio
 import contextlib
 import json
 import logging
-import shutil
 from datetime import datetime, time, timedelta
 from pathlib import Path
 
@@ -52,7 +51,7 @@ class Scheduler:
             try:
                 await asyncio.to_thread(piper_voice.ensure, self.settings)
             except Exception as e:  # the run itself tries again
-                self.db.event("voice", f"Could not fetch the Hindi voices yet: {e}", "warn")
+                self.db.event("voice", f"Could not fetch the Hindi voice yet: {e}", "warn")
         while True:
             try:
                 await self.tick()
@@ -63,7 +62,7 @@ class Scheduler:
             self.wake.clear()
 
     def make_now(self) -> None:
-        """The button: a new story from script to YouTube, or another go at one that is paused."""
+        """The button: a new reel from question to YouTube, or another go at one that is paused."""
         if missing := view.missing(self.settings):
             raise CantStart(f"Set up {', '.join(missing)} first")
         open_runs = self.db.all("SELECT status FROM runs WHERE status IN ('running', 'retrying', 'waiting')")
@@ -93,8 +92,8 @@ class Scheduler:
         await self.analytics(now)
         today = now.date().isoformat()
         for run in self.db.all("SELECT * FROM runs WHERE status IN ('running', 'retrying', 'waiting') ORDER BY id"):
-            if run["date"] < today and "story" not in json.loads(run["state"]):
-                self.close(run, "A new day started before this run had a story")
+            if run["date"] < today and "script" not in json.loads(run["state"]):
+                self.close(run, "A new day started before this run had a script")
             else:
                 await self.attempt(run)
         if self.production_due(now):
@@ -156,15 +155,13 @@ class Scheduler:
                 self.db.event(member, reason, "warn" if status == "waiting" else "error")
 
     def clean_up(self, run: dict) -> None:
-        """The finished videos stay. The pictures, voices and clips they were made from go."""
-        rows = [(json.loads(r["spec"]), json.loads(r["result"])) for r in self.db.all("SELECT * FROM videos WHERE run_id = ?", run["id"])]
-        finished = {Path(r[kind]).name for _, r in rows if r for kind in ("video_path", "poster_path")}
-        for folder in {self.settings.root / "series" / spec["series_id"] for spec, _ in rows}:
-            for item in list(folder.iterdir()) if folder.is_dir() else ():
-                if item.is_dir():
-                    shutil.rmtree(item, ignore_errors=True)
-                elif item.name not in finished:
-                    item.unlink(missing_ok=True)
+        """The finished reel stays. The voice, the scenes and the clips it was made from go."""
+        rows = [json.loads(r["result"]) for r in self.db.all("SELECT result FROM videos WHERE run_id = ?", run["id"])]
+        finished = {Path(r[kind]).name for r in rows if r for kind in ("video_path", "poster_path")}
+        folder = library.folder(self.settings, run["id"])
+        for item in list(folder.iterdir()) if folder.is_dir() else ():
+            if item.name not in finished:
+                item.unlink(missing_ok=True)
 
     # --- analytics ---
 

@@ -33,7 +33,7 @@ def soundtrack(voice: Path, beats: list[dict], sounds: list[list[dict]], mood: s
             noise = noise[:length - begin]
             effects[0, begin:begin + len(noise)] += noise * min(1, 1 - pan)
             effects[1, begin:begin + len(noise)] += noise * min(1, 1 + pan)
-    music = sound.music(length / RATE, mood, len(beats)) * 0.17
+    music = sound.music(length / RATE + 0.1, mood, len(beats))[:, :length] * 0.17
     talking = _talking(speech)
     mixed = np.tanh(0.95 * (speech + 0.72 * (music * (1 - 0.5 * talking) + effects * (1 - 0.35 * talking))))
     _finish(mixed, target, settings)

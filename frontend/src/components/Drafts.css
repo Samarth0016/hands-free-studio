@@ -1,4 +1,4 @@
-.stories li {
+.drafts li {
   display: grid;
   grid-template-columns: 7.5rem minmax(0, 1fr);
   gap: 20px;
@@ -7,9 +7,9 @@
   background: var(--raised);
   border-radius: 6px;
 }
-.stories h3 { font-size: 1.3125rem; }
-.stories .chosen { background: var(--uploader); color: var(--on-light); }
-.stories .chosen :focus-visible { outline-color: var(--on-light); }
+.drafts h3 { font-size: 1.3125rem; }
+.drafts .chosen { background: var(--uploader); color: var(--on-light); }
+.drafts .chosen :focus-visible { outline-color: var(--on-light); }
 .chosen-note { margin-top: 6px; font-weight: 600; }
 
 .score { line-height: 1.2; }
@@ -19,5 +19,5 @@
 .scale i { display: block; height: 100%; background: currentColor; }
 
 @media (max-width: 480px) {
-  .stories li { grid-template-columns: 5.5rem minmax(0, 1fr); gap: 14px; padding: 16px; }
+  .drafts li { grid-template-columns: 5.5rem minmax(0, 1fr); gap: 14px; padding: 16px; }
 }

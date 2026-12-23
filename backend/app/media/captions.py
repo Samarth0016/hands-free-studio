@@ -79,6 +79,16 @@ def pair(spoken: list[str], shown: list[str]) -> list[tuple[int, int]]:
     return pairs[::-1]
 
 
+def differ(line: str, display: str) -> bool:
+    """Whether the screen would show something else than the voice says. Spelling may vary a lot, so this only notices other words."""
+    spoken, shown = line.split(), display.split()
+    if not spoken or not shown:
+        return True
+    apart = [_distance(_sound(word), "".join(map(_sound, spoken[first:last + 1]))) for word, (first, last) in zip(shown, pair(spoken, shown), strict=True)
+             if not any(c.isdigit() for c in word)]
+    return bool(apart) and sum(apart) / len(apart) > 0.42
+
+
 def timed(line: str, display: str, times: list[tuple[float, float]]) -> list[dict]:
     """The shown words with their times."""
     shown = display.split()

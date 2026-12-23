@@ -1,5 +1,5 @@
 // Ready-made things in real sizes (metres). Each stands on y = 0 with its middle at x = z = 0 and faces +z, unless the guide says otherwise.
-import { THREE, apart, ball, bar, box, capsule, clamp, cone, cylinder, disc, fbm, glass, glow, group, lathe, lumpy, many, mat, mix, pipe, put, ring, rnd, rock, sheet, slab, smooth, solid, texture, v3 } from './kit.js'
+import { THREE, apart, ball, bar, box, capsule, clamp, cone, cylinder, disc, fbm, glass, glow, group, lathe, loft, lumpy, many, mat, mix, pipe, put, ring, rnd, rock, sheet, slab, smooth, solid, texture, v3 } from './kit.js'
 
 const TAU = Math.PI * 2
 const round = (n, f) => Array.from({ length: n }, (_, i) => f(i / n * TAU, i))
@@ -31,6 +31,21 @@ export function elephant() {
   const ear = (x) => { const q = ball(0.5, e, [x * 0.62, 2.2, 1.12], [0.75, 1.05, 0.09]); q.rotation.y = x * 0.75; return q }
   return group(ball(1, s, [0, 1.75, 0], [0.78, 0.86, 1.22]), ball(0.52, s, [0, 2.2, 1.35], [0.95, 1.08, 0.95]), ear(-1), ear(1), [[-0.42, 0.72], [0.42, 0.72], [-0.42, -0.72], [0.42, -0.72]].map(([x, z]) => cylinder([0.23, 0.25], 1.3, s, [x, 0.65, z])),
     pipe([[0, 2.1, 1.75], [0, 1.7, 2.02], [0, 1.15, 2.08], [0, 0.7, 2.0], [0, 0.45, 2.15]], 0.14, s), [-1, 1].map((q) => [pipe([[q * 0.24, 1.9, 1.72], [q * 0.27, 1.65, 2.0], [q * 0.24, 1.62, 2.3]], 0.055, w), ball(0.05, k, [q * 0.36, 2.32, 1.74])]), pipe([[0, 2.0, -1.2], [0, 1.6, -1.38], [0, 1.2, -1.36]], 0.035, s))
+}
+const BEASTS = { // shoulder height, length of the trunk, its width, [neck up, neck forward], head size, leg radius, tail, ears, colours
+  cow: { h: 1.32, l: 1.5, w: 0.62, neck: [0.12, 0.42], head: 0.24, leg: 0.085, tail: 0.85, ear: 0.16, color: '#e9e2d6', dark: '#4a3a30', horns: true }, horse: { h: 1.5, l: 1.45, w: 0.5, neck: [0.52, 0.42], head: 0.25, leg: 0.075, tail: 0.75, ear: 0.12, color: '#8a5a38', dark: '#2a1c14' },
+  goat: { h: 0.62, l: 0.75, w: 0.3, neck: [0.24, 0.2], head: 0.13, leg: 0.036, tail: 0.12, ear: 0.13, color: '#d9cbb8', dark: '#4b3b2f', horns: true }, dog: { h: 0.5, l: 0.6, w: 0.21, neck: [0.1, 0.13], head: 0.13, leg: 0.034, tail: 0.3, ear: 0.1, color: '#c89a5e', dark: '#3a2a1f', up: true }, cat: { h: 0.25, l: 0.36, w: 0.13, neck: [0.06, 0.07], head: 0.082, leg: 0.018, tail: 0.28, ear: 0.05, color: '#e39a4f', dark: '#5b3a22', up: true },
+}
+/** animal('cow' | 'horse' | 'goat' | 'dog' | 'cat', { color }) in its real size, faces +z; children[1] is the head, children[2] the tail */
+export function animal(kind = 'dog', { color } = {}) {
+  const b = BEASTS[kind] ?? BEASTS.dog, c = mat('hide', color ?? b.color), d = mat('hide', b.dark), k = mat('plastic', '#0c0c0c'), { h, l, w, head: q } = b, y = h - w * 0.46, front = l / 2
+  const trunk = loft([[-front, y + w * 0.06, w * 0.3, w * 0.36], [-front * 0.86, y + w * 0.03, w * 0.78, w * 0.86], [-front * 0.4, y - w * 0.02, w * 0.94, w * 0.98], [front * 0.2, y - w * 0.04, w, w * 1.04], [front * 0.75, y, w * 0.84, w * 0.98], [front, y + w * 0.05, w * 0.46, w * 0.6]], c)
+  const leg = (x, z, back) => [bar([x, y - w * 0.12, z], [x, h * 0.36, z + (back ? -h * 0.05 : h * 0.01)], b.leg * 1.5, c, b.leg), ball(b.leg, c, [x, h * 0.36, z + (back ? -h * 0.05 : h * 0.01)]), bar([x, h * 0.36, z + (back ? -h * 0.05 : h * 0.01)], [x, b.leg * 0.7, z], b.leg * 0.95, c, b.leg * 0.75), ball(b.leg * 1.05, d, [x, b.leg * 0.62, z + b.leg * 0.25], [1, 0.62, 1.3])]
+  const at = [0, y + w * 0.2 + b.neck[0], front + b.neck[1]], neck = bar([0, y + w * 0.12, front * 0.78], [0, at[1], at[2]], w * 0.34, c, q * 0.42), long = kind === 'cat' ? 0.55 : kind === 'dog' ? 0.95 : 1.35
+  const face = group(loft([[-q * 0.55, 0, q * 0.4, q * 0.5], [-q * 0.2, 0.02 * q, q * 0.95, q * 0.98], [q * 0.25, -q * 0.03, q * 0.8, q * 0.84], [q * long * 0.75, -q * 0.17, q * 0.48, q * 0.46], [q * long, -q * 0.2, q * 0.36, q * 0.32]], c), ball(q * 0.13, b.up ? k : d, [0, -q * 0.12, q * long * 0.99], [1.25, 0.85, 0.7]),
+    [-1, 1].map((s) => [ball(q * 0.095, k, [s * q * 0.34, q * 0.16, q * 0.34]), ball(q * 0.03, glow('#ffffff', 1.2), [s * q * 0.37, q * 0.2, q * 0.42]), b.up ? cone(b.ear * 0.42, b.ear * 1.15, c, [s * q * 0.32, q * 0.62, -q * 0.08], [-8, 0, -s * 14]) : ball(b.ear * 0.5, c, [s * (q * 0.45 + b.ear * 0.42), q * 0.28, -q * 0.12], [1.2, 0.5, 0.3]), b.horns ? pipe([[s * q * 0.24, q * 0.42, -q * 0.1], [s * q * 0.5, q * 0.75, -q * 0.12], [s * q * 0.4, q * 1.1, 0]], q * 0.075, mat('ceramic', '#cfc2a8', { roughness: 0.5 })) : []]))
+  const t = b.tail, tail = b.up ? pipe([[0, 0, 0], [0, t * 0.35, -t * 0.4], [0, t * 0.85, -t * 0.42], [0, t, -t * 0.25]], b.leg * 0.55, c) : group(pipe([[0, 0, 0], [0, -t * 0.25, -t * 0.14], [0, -t * 0.8, -t * 0.12]], b.leg * 0.3, kind === 'horse' ? d : c), ball(b.leg * 0.95, d, [0, -t * 0.86, -t * 0.12], [0.8, 2, 0.8]))
+  return group(group(trunk, neck, kind === 'horse' ? slab([[0, 0], [b.neck[1] + q * 0.2, b.neck[0] + q * 0.3], [b.neck[1] - q * 0.35, b.neck[0] + q * 0.45], [-q * 0.6, q * 0.35]], 0.05, d, [0, y + w * 0.42, front * 0.78], [0, -90, 0]) : [], [-1, 1].flatMap((s) => [leg(s * w * 0.29, front * 0.72, false), leg(s * w * 0.29, -front * 0.74, true)])), put(face, at, [12, 0, 0]), put(group(tail), [0, y + w * 0.26, -front * 0.97]))
 }
 /** bird({ color }) 0.3 m, its middle at y = 0; tilt children[1] and children[2] around z to flap */
 export function bird({ color = '#8a94a3' } = {}) {
@@ -239,6 +254,30 @@ export function molecule(name = 'H2O') {
 }
 /** lattice(n, { a, b, gap }) a crystal of n x n x n balls, its middle at y = 0; children[0] is a copy group with .redo */
 export const lattice = (n = 4, { a = '#c9793a', b = a, gap = 0.12, r = 0.045 } = {}) => group(many(ball(r, mat('plastic', '#fff', { roughness: 0.3 })), n ** 3, (i) => { const x = i % n, y = (i / n | 0) % n, z = i / n / n | 0; return { at: [x, y, z].map((q) => (q - (n - 1) / 2) * gap), color: (x + y + z) % 2 ? a : b } }))
+/** hand({ curl }) 0.19 m, its wrist at y = 0, the fingers point up and the palm faces +z; curl from 0 (flat) to 1 (a fist) */
+export function hand({ skin = '#a8704c', curl = 0.12 } = {}) {
+  const s = mat('skin', skin), n = mat('ceramic', '#e3bba4', { roughness: 0.45 })
+  const finger = (x, y, long, r, lean) => { const out = []; let at = v3([x, y, 0]), bend = 0; [0.44, 0.31, 0.25].forEach((k, i) => { bend += curl * [1.1, 1.75, 1.2][i]; const l = long * k, end = at.clone().add(v3([lean * l * Math.cos(bend), Math.cos(bend) * l, Math.sin(bend) * l])); out.push(ball(r, s, at.toArray()), bar(at, end, r, s, r * 0.92)); r *= 0.92; if (i === 2) out.push(ball(r, s, end.toArray()), put(ball(r * 0.8, n, [0, 0, 0], [0.85, 1.05, 0.3]), end.clone().add(v3([0, -Math.sin(bend) * r * -0.55, -Math.cos(bend) * r * 0.72])).toArray(), [bend * 180 / Math.PI, 0, 0])); at = end }); return out }
+  return group(loft([[-0.012, 0, 0.05, 0.036], [0.01, 0, 0.052, 0.037], [0.04, 0, 0.074, 0.036], [0.075, 0, 0.086, 0.031], [0.1, 0, 0.082, 0.025], [0.108, 0, 0.066, 0.016]], s, [0, 0, 0], [-90, 0, 0]),
+    finger(-0.031, 0.098, 0.07, 0.0098, -0.09), finger(-0.0105, 0.103, 0.081, 0.0102, -0.02), finger(0.0105, 0.101, 0.075, 0.0098, 0.04), finger(0.031, 0.094, 0.058, 0.0086, 0.12),
+    ball(0.02, s, [-0.032, 0.036, 0.008], [1, 1.35, 0.9]), bar([-0.034, 0.04, 0.008], [-0.062, 0.076, 0.012 + curl * 0.02], 0.0128, s, 0.0112), ball(0.0113, s, [-0.062, 0.076, 0.012 + curl * 0.02]), bar([-0.062, 0.076, 0.012 + curl * 0.02], [-0.07 + curl * 0.03, 0.104, 0.014 + curl * 0.035], 0.011, s, 0.0098), ball(0.0099, s, [-0.07 + curl * 0.03, 0.104, 0.014 + curl * 0.035]))
+}
+/** foot() a bare foot 0.26 m long that stands on y = 0, the toes point towards +z, cut off above the ankle */
+export function foot({ skin = '#a8704c' } = {}) {
+  const s = mat('skin', skin), n = mat('ceramic', '#e3bba4', { roughness: 0.45 })
+  return group(loft([[-0.118, 0.032, 0.03, 0.034], [-0.105, 0.034, 0.056, 0.064], [-0.07, 0.043, 0.066, 0.086], [-0.025, 0.05, 0.068, 0.096], [0.025, 0.036, 0.08, 0.068], [0.07, 0.024, 0.094, 0.044], [0.1, 0.016, 0.088, 0.03], [0.108, 0.015, 0.07, 0.022]], s),
+    loft([[0, 0, 0.074, 0.086], [0.05, 0, 0.066, 0.076], [0.12, 0, 0.074, 0.084], [0.21, 0, 0.092, 0.1]], s, [0, 0.05, -0.062], [-90, 0, 0]), [-1, 1].map((q) => ball(0.014, s, [q * 0.031, 0.088, -0.056], [0.8, 1.1, 1.1])),
+    [[-0.032, 0.122, 0.0165], [-0.0085, 0.13, 0.0115], [0.0115, 0.124, 0.0108], [0.0285, 0.114, 0.0102], [0.0425, 0.101, 0.0096]].map(([x, z, r]) => [ball(r, s, [x, r * 1.02, z], [1, 1, 1.25]), bar([x * 0.92, 0.02, 0.09], [x, r * 1.05, z], r * 0.98, s, r * 0.9), ball(r * 0.62, n, [x, r * 1.72, z + r * 0.45], [1, 0.4, 1.05])]))
+}
+/** torso() a see-through upper body 0.7 m high with its organs, faces +z; children[1] are the lungs (scale them to breathe), children[2] the heart, children[3] the stomach, children[4] the diaphragm (its middle at y = 0.27) */
+export function torso() {
+  const shell = new THREE.MeshStandardMaterial({ color: '#f0b89a', transparent: true, opacity: 0.2, roughness: 0.35, depthWrite: false }), pink = mat('plastic', '#e58f8f', { roughness: 0.5 }), pale = mat('plastic', '#e9d2c3', { roughness: 0.5 })
+  const body = group(loft([[0, 0, 0.29, 0.19], [0.1, 0, 0.27, 0.185], [0.2, 0, 0.29, 0.2], [0.34, 0, 0.35, 0.225], [0.44, 0, 0.36, 0.21], [0.5, 0, 0.25, 0.15], [0.535, 0, 0.12, 0.115], [0.6, 0, 0.105, 0.11], [0.66, 0, 0.115, 0.12]], shell, [0, 0, 0], [-90, 0, 0]), [-1, 1].map((q) => ball(0.07, shell, [q * 0.185, 0.43, 0])))
+  const lung = (q) => { const l = loft([[0, 0, 0.1, 0.12], [0.05, 0, 0.118, 0.14], [0.12, 0, 0.1, 0.125], [0.18, 0, 0.07, 0.09], [0.205, 0, 0.03, 0.04]], pink, [q * 0.078, 0.29, -0.005], [-90, 0, 0]); l.rotation.z = q * 0.12; return l }
+  const h = put(heart(), [0.022, 0.355, 0.05], [0, 0, 18], 0.95), stomach = put(loft([[-0.075, 0.03, 0.03, 0.03], [-0.045, 0.012, 0.07, 0.07], [0, 0, 0.082, 0.085], [0.045, 0.01, 0.055, 0.055], [0.075, 0.032, 0.03, 0.03]], mat('plastic', '#d9805f', { roughness: 0.45 })), [0.04, 0.185, 0.03], [0, 90, 0])
+  const dome = lathe([[0.001, 0.045], [0.05, 0.04], [0.1, 0.02], [0.128, -0.02]], mat('plastic', '#b8433f', { roughness: 0.6 }), [0, 0, 0]); dome.scale.z = 0.68
+  return group(body, group(lung(-1), lung(1)), h, stomach, put(group(dome), [0, 0.27, 0]), group(pipe([[0, 0.66, 0.005], [0, 0.55, 0.008], [0, 0.465, 0]], 0.0125, pale), many(ring(0.0135, 0.0022, pale), 11, (i) => ({ at: [0, 0.485 + i * 0.016, 0.005], turn: [90, 0, 0] })), [-1, 1].map((q) => pipe([[0, 0.468, 0], [q * 0.03, 0.435, 0], [q * 0.062, 0.405, 0]], 0.008, pale))))
+}
 /** heart() 0.12 m, its middle at y = 0; scale it to beat */
 export const heart = () => { const m = mat('plastic', '#c9303a', { roughness: 0.35 }), v = mat('plastic', '#3f5fb5', { roughness: 0.4 }); return group(ball(0.045, m, [0, -0.008, 0], [1, 1.25, 0.85]), ball(0.028, m, [-0.026, 0.032, 0]), ball(0.028, m, [0.026, 0.034, 0]), pipe([[0.004, 0.03, 0.01], [0.006, 0.075, 0.008], [0.03, 0.085, 0], [0.036, 0.055, -0.02]], 0.011, m), pipe([[-0.028, 0.04, 0], [-0.03, 0.085, 0]], 0.009, v), pipe([[0.012, 0.03, 0.022], [-0.004, 0.062, 0.02], [-0.03, 0.07, 0.004]], 0.009, v)) }
 /** brain() 0.16 m, its middle at y = 0 */

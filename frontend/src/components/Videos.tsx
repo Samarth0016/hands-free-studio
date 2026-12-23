@@ -4,8 +4,8 @@ import type { Video } from '../types'
 import { Icon } from './Icon'
 import './Videos.css'
 
-/** Videos arrive newest first; the parts of one story sit together in viewing order. */
-function byStory(videos: Video[]): Video[][] {
+/** Videos arrive newest first. The first weeks had stories in two parts, which sit together in viewing order. */
+function together(videos: Video[]): Video[][] {
   const groups = Map.groupBy(videos, (video) => `${video.date} ${video.series_title}`)
   return [...groups.values()].map((parts) => parts.toSorted((a, b) => a.part_label.localeCompare(b.part_label)))
 }
@@ -18,14 +18,14 @@ export function Videos({ videos, clock }: { videos: Video[]; clock: Clock }) {
       {videos.length === 0 ? (
         <p className="empty">None yet. Finished shorts show up here, ready to play.</p>
       ) : (
-        <div className="stories-made">
-          {byStory(videos).map((parts) => (
+        <div className="made">
+          {together(videos).map((parts) => (
             <article key={parts[0].part_key}>
-              <h3 {...hindi(parts[0].series_title)}>{parts[0].series_title || 'Untitled story'}</h3>
+              <h3 {...hindi(parts[0].series_title)}>{parts[0].series_title || 'Untitled reel'}</h3>
               <p className="made-on">{capitalise(clock.dayName(parts[0].date))}</p>
-              <div className="parts">
+              <div className={parts.length > 1 ? 'parts' : 'part-alone'}>
                 {parts.map((video) => (
-                  <Part
+                  <Short
                     key={video.part_key}
                     video={video}
                     playing={playing === video.part_key}
@@ -41,18 +41,18 @@ export function Videos({ videos, clock }: { videos: Video[]; clock: Clock }) {
   )
 }
 
-function Part({ video, playing, onPlay }: { video: Video; playing: boolean; onPlay: () => void }) {
+function Short({ video, playing, onPlay }: { video: Video; playing: boolean; onPlay: () => void }) {
   const [broken, setBroken] = useState(false)
-  const label = sentence(video.part_label)
+  const name = [sentence(video.part_label), video.title].filter(Boolean).join(': ')
   const poster = video.poster_url ? <img src={video.poster_url} alt="" loading="lazy" /> : null
   return (
-    <div className="part">
+    <div className="short">
       {playing && !broken ? (
         <video
           className="poster"
           src={video.file_url}
           poster={video.poster_url || undefined}
-          aria-label={`${label}: ${video.title}`}
+          aria-label={name}
           controls
           autoPlay
           playsInline
@@ -60,7 +60,7 @@ function Part({ video, playing, onPlay }: { video: Video; playing: boolean; onPl
           onError={() => setBroken(true)}
         />
       ) : video.file_url && !broken ? (
-        <button type="button" className="poster" onClick={onPlay} aria-label={`Play ${label}: ${video.title}`}>
+        <button type="button" className="poster" onClick={onPlay} aria-label={`Play ${name}`}>
           {poster}
           <span className="play">
             <Icon name="play" />
@@ -74,7 +74,8 @@ function Part({ video, playing, onPlay }: { video: Video; playing: boolean; onPl
         </div>
       )}
       <p className="part-label">
-        <strong>{label}</strong> <span>{sentence(video.status)}</span>
+        {video.part_label && <strong>{sentence(video.part_label)} </strong>}
+        <span>{sentence(video.status)}</span>
       </p>
       {video.title && <p className="part-title" {...hindi(video.title)}>{video.title}</p>}
       {video.youtube_url && (
@@ -85,7 +86,7 @@ function Part({ video, playing, onPlay }: { video: Video; playing: boolean; onPl
         </dl>
       )}
       <p className="part-links">
-        {video.youtube_url && <Out href={video.youtube_url} name="YouTube" what={`${label}: ${video.title}`} />}
+        {video.youtube_url && <Out href={video.youtube_url} name="YouTube" what={name} />}
       </p>
     </div>
   )

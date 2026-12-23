@@ -1,324 +1,222 @@
-"""Run from backend/: python -m pytest tests/test_media.py. No network, keys or voice models needed; ffmpeg is."""
+"""Run from backend/: python -m pytest tests/test_media.py. No network, keys or voice models needed; ffmpeg and Chromium are."""
 import base64
 import io
+import json
+import re
+import shutil
 import subprocess
-import time
 import wave
-from datetime import UTC, datetime
-from functools import partial
-from pathlib import Path
-from types import SimpleNamespace
-from typing import get_args
 
 import httpx
 import numpy as np
 import parselmouth
 import pytest
-from PIL import Image
-
+from app import example, sources
 from app.config import Settings
-from app.errors import QuotaError, SetupError
-from app.media import captions, edit, ffmpeg, fonts, i2v, images, piper_voice, render, voices
-from app.schemas import Emotion, PartSpec, VoiceRole
+from app.media import align, captions, ffmpeg, files, mix, piper_voice, reel, sound, stage, voice
 
-
-def make_part(**changes) -> PartSpec:
-    data = {
-        "part_key": "s1-p2", "series_id": "s1", "series_title": "Barish: {Chitthi}", "part_number": 2, "total_parts": 2,
-        "part_label": "PART 2/2 FINALE", "title": "t", "hook": "h", "topic": "t", "core_message": "c",
-        "moral_line": "Pyaar laut aata hai.", "description": "", "hashtags": "", "filename": "s1-p2.mp4",
-        "characters": [{"key": "aarav", "appearance": "boy, red jacket"}, {"key": "meera", "appearance": "woman, teal shawl"}],
-        "dialogue": [
-            {"speaker": "AARAV", "voice_role": "hero", "emotion": "scared", "line": "माँ, यह कौन है?", "display": "Maa, yeh kaun hai?"},
-            {"speaker": "NARRATOR", "voice_role": "narrator", "emotion": "twist", "line": "पापा।", "display": r"Papa {\b0}\N hain."},
-        ],
-        "shots": [
-            {"turn_index": 0, "ref_chars": ["AARAV", "meera", "ghost"], "image_prompt": "Door", "motion_prompt": "rain", "camera_mood": "pan_reveal"},
-            {"turn_index": 1, "ref_chars": [], "image_prompt": "Street", "motion_prompt": "fog", "camera_mood": "shake_impact"},
-        ],
-    }
-    return PartSpec(**{**data, **changes})
+LINES = [(b.line, b.display) for b in example.SCRIPT.beats]
 
 
 @pytest.fixture
 def settings(tmp_path) -> Settings:
-    return Settings(demo=False, data_dir=tmp_path / "data", cloudflare_account_id="acc", cloudflare_api_token="tok",
-                    i2v_clip_timeout_seconds=1, i2v_total_budget_seconds=60)
+    return Settings(_env_file=None, data_dir=tmp_path / "data", gemini_api_key="key", film_width=108, film_workers=2)
 
 
-@pytest.fixture(autouse=True)
-def no_quota_block(monkeypatch):
-    monkeypatch.setattr(i2v, "_quota_blocked_until", 0.0)
+@pytest.fixture
+def timeline() -> dict:
+    return reel.timeline(LINES, example.WORDS, example.SECONDS, "@SochaKabhi3D")
 
 
-# --- whole render ---
-def test_demo_render_then_reuse(tmp_path, monkeypatch):
-    def offline(*_):
-        raise ffmpeg.MediaError("offline")
-
-    monkeypatch.setattr(piper_voice, "_download", offline)  # the demo then hums instead of speaking
-    part, events = make_part(), []
-    demo = Settings(demo=True, data_dir=tmp_path / "data")
-    result = render.render_part(part, tmp_path, demo, lambda *event: events.append(event))
-
-    info = ffmpeg.probe(Path(result.video_path), 30)
-    video, audio = ffmpeg.stream(info, "video"), ffmpeg.stream(info, "audio")
-    assert (video["width"], video["height"], video["codec_name"], video["pix_fmt"]) == (1080, 1920, "h264", "yuv420p")
-    assert audio["codec_name"] == "aac"
-    assert int(video["nb_frames"]) == round(result.duration * 30)
-    assert Image.open(result.poster_path).size == (1080, 1920)
-    assert result.visual_source == "demo" and result.animated_shots == 0
-    assert [e[0] for e in events if e[1] == "done"] == ["voice", "artist", "animator", "editor"]
-
-    kept = {p: p.stat().st_mtime_ns for p in (tmp_path / "p2").glob("*.*") if p.suffix in (".wav", ".jpg", ".mp4")}
-    (tmp_path / "p2" / ".tmp-dead.mp4").write_bytes(b"x")
-    render.render_part(part, tmp_path, demo, lambda *_: None)
-    assert {p: p.stat().st_mtime_ns for p in kept} == kept
-    assert not list((tmp_path / "p2").glob(".*"))
+# --- captions and timeline ---
+def test_every_word_is_shown_when_it_is_spoken(timeline):
+    words = [w for c in timeline["captions"] for w in c["words"]]
+    assert " ".join(w["text"] for w in words) == " ".join(display for _, display in LINES)
+    assert all(a["end"] <= b["start"] + 0.01 for a, b in zip(words, words[1:], strict=False))
+    assert all(len(c["words"]) <= captions.MOST for c in timeline["captions"])
+    assert all(a["end"] <= b["start"] + 0.01 for a, b in zip(timeline["captions"], timeline["captions"][1:], strict=False))
 
 
-def test_line_and_shot_counts_must_match(tmp_path):
-    with pytest.raises(ffmpeg.MediaError, match="2 lines but 1 shots"):
-        render.render_part(make_part(shots=make_part().shots[:1]), tmp_path, Settings(demo=True), lambda *_: None)
+@pytest.mark.parametrize(("line", "display", "spoken"), [
+    ("वज़न बाईस दशमलव नौ टन है", "Wazan 22.9 ton hai", (1, 3)),
+    ("पानी एक सौ इक्कीस डिग्री पर", "Paani 121°C par", (1, 4)),
+    ("करीब तीन लाख किलोमीटर", "Kareeb 3,00,000 kilometre", (1, 2))])
+def test_numbers_stand_for_several_words(line, display, spoken):
+    assert captions.pair(line.split(), display.split())[1] == spoken
 
 
-# --- editor ---
-def test_short_clip_still_fills_its_line(tmp_path, settings):
-    clip, still = tmp_path / "clip.mp4", tmp_path / "still.jpg"
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=128x224:r=24:d=0.9", str(clip)], check=True)
-    Image.new("RGB", (76, 134), "navy").save(still)
-    edit._shade(tmp_path / "shade.png")
-    edit._dust(tmp_path / "dust.png")
-    clock = captions.ShotClock(0.1, 1.5, 1.6, 1.6, 0, 1.6)
-    target = tmp_path / "seg.mp4"
-    edit._render_segment(make_part(), 0, edit.Cut(0, 48), still, clip, tmp_path, target, clock, settings)
-    assert ffmpeg.stream(ffmpeg.probe(target, 30), "video")["nb_frames"] == "48"
+def test_other_words_on_the_screen_are_noticed():
+    assert not any(captions.differ(line, display) for line, display in LINES)
+    assert all(captions.differ(line, display) for (line, _), (_, display) in zip(LINES, LINES[1:], strict=False))
+    assert captions.differ("सस्ता जुगाड़?", "") and captions.differ("ये बहुत गरम होता है", "This gets very hot")
 
 
-def test_cuts_cover_the_whole_track_without_gaps():
-    audio = voices.AudioTrack(Path("a.wav"), [voices.Timing(0.15, 2.0), voices.Timing(2.2, 4.0), voices.Timing(4.45, 6.0)], 8.9)
-    cuts = edit.plan_cuts(audio)
-    assert [c.first for c in cuts] == [0, 64, 131]
-    assert all(a.first + a.frames == b.first for a, b in zip(cuts, cuts[1:]))
-    assert cuts[-1].first + cuts[-1].frames == 267
+def test_scenes_follow_each_other_on_whole_frames(timeline):
+    beats = timeline["beats"]
+    assert beats[0]["start"] == 0 and all(a["end"] == b["start"] for a, b in zip(beats, beats[1:], strict=False))
+    assert all(abs(b["end"] * 30 - round(b["end"] * 30)) < 0.01 for b in beats)
+    pieces = stage.pieces(timeline)
+    assert pieces[0].first == 0 and pieces[-1].last == round(timeline["duration"] * 30)
+    assert all(a.last == b.first for a, b in zip(pieces, pieces[1:], strict=False)) and max(p.last - p.first for p in pieces) <= 120
 
 
-def test_ffmpeg_errors_show_the_reason():
-    with pytest.raises(ffmpeg.MediaError, match="No such file"):
-        ffmpeg.run(["-i", "/nope.mp4", "-f", "null", "-"], 10)
+def test_a_lost_scene_goes_to_its_neighbour(timeline):
+    beats = timeline["beats"]
+    shorter, kept = reel.without(timeline, {0, 3})
+    assert kept == [1, 2, 4, 5, 6, 7] and shorter["beats"][0] == {"start": 0, "end": beats[1]["end"]}
+    assert shorter["beats"][1]["end"] == beats[4]["start"] and shorter["duration"] == timeline["duration"]
+    with pytest.raises(ffmpeg.MediaError):
+        reel.without(timeline, set(range(8)))
 
 
-# --- captions ---
-def test_captions_fit_two_safe_rows():
-    words = "Us raat baarish ruki nahi, aur darwaze par teesri chitthi padi thi jo Papa ne likhi thi! Sach?".split()
-    cards = captions.chunk_words(words)
-    assert [w for card in cards for row in card for w in row] == words
-    for card in cards:
-        assert len(card) <= 2
-        assert all(fonts.width(" ".join(row), captions.CAPTION_PX) <= captions.SAFE_WIDTH for row in card)
+# --- the stage ---
+def test_the_guide_is_complete():
+    text = stage.guide(list(zip([d for _, d in LINES], example.SCENES, strict=True)))
+    assert "{{" not in text and "P.elephant" in text and "`whoosh thud" in text and example.SCENES[7] in text
 
 
-def test_word_times_fill_the_line_in_order():
-    times = captions.word_times("Maa, yeh kaun hai?".split(), 1.0, 3.0)
-    assert times[0][0] == 1.0 and times[-1][1] == pytest.approx(3.0)
-    assert all(a[1] == pytest.approx(b[0]) and a[1] > a[0] for a, b in zip(times, times[1:]))
+@pytest.mark.parametrize(("code", "word"), [
+    ("fetch('http://x')", "fetch"), ("const d = window.top", "window"), ("setTimeout(() => 1, 2)", "setTimeout"), ("b.title('window') // fetch", ""),
+    ("const o = { location: 1 }", "")])
+def test_scenes_can_not_reach_out(code, word):
+    assert stage.forbidden(code) == word
 
 
-def test_text_is_escaped_for_ass():
-    assert captions.escape("a\\N {\\b0}\nb") == "a\\\u2060N \\{\\\u2060b0\\} b"
-    assert captions.color("#FFDD2D") == "&H2DDDFF&"
-    assert captions.timestamp(3661.239) == "1:01:01.24"
+browser_needed = pytest.mark.skipif(not any(map(shutil.which, ("chromium", "google-chrome", "chromium-browser", "chrome"))), reason="needs Chromium")
 
 
-# --- Cloudflare ---
-def picture(status: int = 200) -> httpx.Response:
+@browser_needed
+def test_a_look_at_the_scenes(timeline):
+    scenes = {0: "const o = b.add(P.elephant())\nb.camera({ on: o })\nb.sound('thud', 1)", 1: "b.add(P.elephant())\nnothing.here()", 2: "b.add(", 3: "fetch('x')",
+              4: "b.when('unknownword'); b.add(K.box(1, 1, 1, K.mat('steel')))"}
+    checks = stage.check(timeline, scenes, list(scenes), width=108)
+    assert not checks[0].error and len(checks[0].stills) == 3 and checks[0].stills[0].image.startswith(b"\xff\xd8") and checks[0].sounds[0]["name"] == "thud"
+    assert "nothing is not defined" in checks[1].error and checks[1].line == 2
+    assert "SyntaxError" in checks[2].error and "`fetch` is not allowed" in checks[3].error
+    assert not checks[4].error and "unknownword" in checks[4].notes[0]
+
+
+@browser_needed
+def test_a_scene_that_never_ends_is_reported(timeline):
+    checks = stage.check(timeline, {0: "while (true) {}", 1: "b.add(P.elephant())"}, [0, 1], width=108, patience=12)
+    assert "never ends" in checks[0].error and not checks[1].error
+
+
+@browser_needed
+def test_a_reel_from_voice_to_video(tmp_path, settings):
+    spoken = tmp_path / "voice.wav"
+    ffmpeg.run(["-i", str(example.VOICE), "-t", "5.6", str(spoken)], 60)
+    short = reel.timeline(LINES[:2], example.WORDS[:2], 5.6, "@SochaKabhi3D")
+    seen = []
+    scenes = {0: "const o = b.add(P.elephant())\nb.camera({ on: o })", 1: "b.add(K.ball(1, K.mat('steel')))"}
+    clips = stage.film(short, scenes, tmp_path, settings, lambda done, all_: seen.append((done, all_)))
+    assert seen[0] == (0, 2) and seen[-1] == (2, 2)
+    video, poster = tmp_path / "reel.mp4", tmp_path / "reel.jpg"
+    assert reel.finish(short, clips, [[{"name": "thud", "at": 1, "seconds": 0, "level": 1, "pan": 0}], []], spoken, "curious", tmp_path, video, poster, settings) == pytest.approx(5.6, abs=0.05)
+    assert ffmpeg.stream(ffmpeg.probe(video, 30), "video")["nb_frames"] == "168" and poster.stat().st_size > 2000
+    stage.film(short, scenes, tmp_path, settings, lambda done, all_: seen.append((done, all_)))
+    assert seen[-1] == (2, 2) and len(seen) == 4  # nothing is filmed twice
+
+
+# --- sound ---
+def test_every_sound_and_mood_can_be_made():
+    for name in sound.SOUNDS:
+        assert 0.01 < np.abs(sound.make(name, 1.0, 3)).max() <= 1.5, name
+    for mood in sound.MOODS:
+        assert sound.music(3, mood, 1).shape[0] == 2
+
+
+def test_the_soundtrack_is_as_loud_as_youtube_plays(tmp_path, settings):
+    target = tmp_path / "sound.wav"
+    beats = [{"start": 0, "end": 3.43}, {"start": 3.43, "end": 9.9871}]
+    mix.soundtrack(example.VOICE, beats, [[], [{"name": "nonsense", "at": 0, "seconds": 0, "level": 1, "pan": 0}]], "tense", target, settings)
+    heard = ffmpeg.run(["-i", str(target), "-af", "ebur128", "-f", "null", "-"], 60, loglevel="info")
+    assert abs(float(re.findall(r"I:\s+(-[\d.]+) LUFS", heard)[-1]) + 14) < 1
+
+
+# --- the narrator ---
+def wav(seconds=4.0, rate=24000) -> str:
     out = io.BytesIO()
-    Image.new("RGB", (768, 1344), "teal").save(out, "JPEG")
-    return httpx.Response(status, json={"success": True, "result": {"image": base64.b64encode(out.getvalue()).decode()}})
+    with wave.open(out, "wb") as target:
+        target.setparams((1, 2, rate, 0, "NONE", ""))
+        target.writeframes((np.sin(np.arange(int(rate * seconds)) / 20) * 9000).astype(np.int16).tobytes())
+    return base64.b64encode(out.getvalue()).decode()
 
 
-def failure(status: int, code: int, message: str) -> httpx.Response:
-    return httpx.Response(status, json={"success": False, "errors": [{"code": code, "message": message}]})
+@pytest.fixture
+def read(tmp_path, monkeypatch, settings):
+    """Reads two lines with a stand-in for Google. good says which readings follow the script."""
+    said, waits = [], []
+
+    def run(answers, good=(True,)):
+        fits = iter([*good, *[True] * 5])
+        monkeypatch.setattr(piper_voice, "ensure", lambda _: None)
+        monkeypatch.setattr(piper_voice, "tell", lambda line, _: np.ones(piper_voice.RATE) * 0.5)
+        monkeypatch.setattr(align, "align", lambda *_: align.Alignment([[(0.5, 1.0)], [(1.2, 2.0)]], [2.8, 2.9], [1.0, 1.0 if next(fits) else 0.3]))
+        client = httpx.Client(transport=httpx.MockTransport(lambda request: said.append(json.loads(request.content)) or answers[min(len(said), len(answers)) - 1]))
+        events = []
+        found = voice.narrate(["एक?", "दो."], tmp_path / "run", settings, lambda *e: events.append(e), client, waits.append)
+        return found, said, waits, events
+    return run
 
 
-def cloudflare(settings, answer) -> tuple[images.CloudflareImages, list[httpx.Request]]:
-    requests: list[httpx.Request] = []
-
-    def handle(request: httpx.Request) -> httpx.Response:
-        requests.append(request)
-        return answer(request, len(requests))
-
-    return images.CloudflareImages(settings, httpx.Client(transport=httpx.MockTransport(handle)), sleep=lambda _: None), requests
+def good_answer() -> httpx.Response:
+    return httpx.Response(200, json={"output": [{"content": [{"type": "audio", "data": wav()}]}]})
 
 
-def draw(api, settings, tmp_path, part=None):
-    part = part or make_part()
-    return images.draw_shots(part, tmp_path, tmp_path / f"p{part.part_number}", settings, lambda *_: None, api)
+def test_gemini_reads_the_whole_script_at_once(read, settings):
+    found, said, _, events = read([good_answer()])
+    assert len(said) == 1 and said[0]["input"][0]["content"][0]["text"] == "एक?\nदो." and said[0]["generation_config"]["speech_config"] == [{"voice": "Charon"}]
+    assert found.words[0][0] == (0.12, 0.62) and found.duration == pytest.approx(2.0 - 0.38 + 0.7, abs=0.01)  # silence around it is cut
+    assert found.speaker.startswith("Charon") and not events
+    assert len(read([good_answer()])[1]) == 1  # the second time the file is used
 
 
-def test_shots_use_shared_anchors_and_are_reused(settings, tmp_path):
-    api, requests = cloudflare(settings, lambda *_: picture())
-    paths = draw(api, settings, tmp_path)
-    assert all(Image.open(p).size == (768, 1344) for p in paths)
-    assert sorted(p.name for p in (tmp_path / "anchors").glob("*.jpg")) == ["aarav.jpg", "meera.jpg"]
-    assert [("9b" in r.url.path) for r in requests] == [True, True, False, False]
-    body = next(r.content for r in requests if b"input_image_0" in r.content)
-    assert requests[0].headers["authorization"] == "Bearer tok"
-    assert requests[0].headers["content-type"].startswith("multipart/form-data")
-    assert b'name="width"\r\n\r\n768' in body and b"input_image_1" in body and b"input_image_2" not in body
-    assert b"Reference image 1 is Aarav: boy, red jacket" in body
-
-    draw(api, settings, tmp_path)
-    assert len(requests) == 4
-    draw(api, settings, tmp_path, make_part(part_number=1))
-    assert len(requests) == 6  # the other part draws its shots with the same anchors
+def test_a_reading_that_leaves_the_script_is_not_used(read):
+    found, said, _, events = read([good_answer()], good=(False, True))
+    assert [s["model"] for s in said] == ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"] and "left the script in line 2" in events[0][2]
+    assert "lite" in found.speaker
 
 
-def test_references_are_small_enough(tmp_path):
-    Image.new("RGB", (768, 1024)).save(tmp_path / "a.jpg")
-    assert max(Image.open(io.BytesIO(images._reference(tmp_path / "a.jpg"))).size) < 512
+@pytest.mark.parametrize(("status", "text", "calls", "waits"), [(503, "high demand", 6, [10, 30, 10, 30]), (429, "PerDay", 2, []), (400, "x", 2, [])])
+def test_piper_takes_over(read, status, text, calls, waits):
+    found, said, waited, events = read([httpx.Response(status, text=text)])
+    assert found.speaker == "Piper" and len(said) == calls and waited == waits and [e[1] for e in events] == ["warn", "warn", "working"]
 
 
-def test_anchor_falls_back_to_the_small_model(settings, tmp_path):
-    api, requests = cloudflare(settings, lambda r, _: failure(400, 5007, "No such model") if "9b" in r.url.path else picture())
-    draw(api, settings, tmp_path)
-    assert (tmp_path / "anchors" / "meera.jpg").exists()
+def test_words_are_found_in_another_reading(monkeypatch, settings):
+    """The same three sounds, once as the ruler and once slower and later."""
+    def reading(length, lead):
+        rate, rng = align.RATE, np.random.default_rng(1)
+        pieces = [np.zeros(int(lead * rate))]
+        for low in (300, 1500, 4000):
+            t = np.arange(int(length * rate)) / rate
+            pieces += [sum(np.sin(2 * np.pi * (low + 90 * k) * t + k) for k in range(4)) * 0.1 + rng.normal(0, 0.002, len(t)), rng.normal(0, 0.0005, int(0.2 * rate))]
+        return np.concatenate(pieces)
+
+    monkeypatch.setattr(piper_voice, "read_with_times", lambda *_: (reading(0.5, 0.1), align.RATE, [[(0.1, 0.6), (0.8, 1.3)], [(1.5, 2.0)]]))
+    found = align.align(reading(0.8, 0.5), align.RATE, ["क ख", "ग"], settings)
+    assert np.allclose(np.ravel([*found.words[0], *found.words[1]]), [0.5, 1.3, 1.5, 2.3, 2.5, 3.3], atol=0.06)
+    assert found.pace[1] == pytest.approx(1.6, abs=0.1)
 
 
-def test_busy_answers_are_retried(settings):
-    replies = {1: failure(429, 3040, "Capacity temporarily exceeded"), 2: httpx.Response(502, text="bad gateway")}
-    api, requests = cloudflare(settings, lambda _, n: replies.get(n) or picture())
-    assert api.generate("m", "p", (768, 1344), 1).size == (768, 1344)
-    assert len(requests) == 3
-
-
-@pytest.mark.parametrize("reply", [
-    failure(429, 4006, "you have used up your daily free allocation of 10,000 neurons"),
-    failure(400, 0, "Daily free allocation reached"),
-])
-def test_used_up_allowance_waits_for_the_reset(settings, reply):
-    api, requests = cloudflare(settings, lambda *_: reply)
-    with pytest.raises(QuotaError) as caught:
-        api.generate("m", "p", (768, 1344), 1)
-    assert len(requests) == 1 and 1 <= caught.value.wait_minutes <= 24 * 60
-
-
-def test_minutes_to_reset():
-    assert images.minutes_to_reset(datetime(2026, 1, 1, 23, 0, tzinfo=UTC)) == 65
-    assert images.minutes_to_reset(datetime(2026, 1, 1, 0, 5, tzinfo=UTC)) == 24 * 60
-
-
-def test_bad_or_missing_key_is_a_setup_error(settings, tmp_path):
-    api, requests = cloudflare(settings, lambda *_: failure(401, 10000, "Authentication error"))
-    with pytest.raises(SetupError):
-        draw(api, settings, tmp_path)
-    assert len(requests) == 1
-    with pytest.raises(SetupError):
-        images.CloudflareImages(Settings(cloudflare_api_token=""))
-
-
-def test_failed_shot_raises_and_leaves_no_picture(settings, tmp_path):
-    api, _ = cloudflare(settings, lambda r, _: picture() if b"Street" not in r.content else failure(400, 5006, "bad input"))
-    with pytest.raises(ffmpeg.MediaError, match="bad input"):
-        draw(api, settings, tmp_path)
-    assert (tmp_path / "p2" / "shot_0.jpg").exists() and not (tmp_path / "p2" / "shot_1.jpg").exists()
-
-
-# --- free animation ---
-NAMES = ["prompt", "negative_prompt", "image_path", "video_path", "height", "width", "mode", "steps", "num_frames", "frames_to_use",
-         "seed", "randomize_seed", "guidance_scale", "improve_texture"]
-ENDPOINT = {"parameters": [{"parameter_name": n, "label": n} for n in NAMES]}
-
-
-class Space:
-    def __init__(self, answer):
-        self.answer, self.calls = answer, []
-
-    def view_api(self, **_):
-        return {"named_endpoints": {"/text_to_video": ENDPOINT, "/image_to_video": ENDPOINT}, "unnamed_endpoints": {}}
-
-    def submit(self, *values, **select):
-        self.calls.append((dict(zip(NAMES, values, strict=True)), select))
-        return SimpleNamespace(result=lambda timeout=None: self.answer(), cancel=lambda: None)
-
-
-def animate(space, settings, tmp_path):
-    stills = [tmp_path / f"shot_{i}.jpg" for i in range(2)]
-    for still in stills:
-        Image.new("RGB", (72, 128)).save(still)
-    events = []
-    clips = i2v.animate_shots(make_part(), stills, [3.0, 4.0], tmp_path, settings, lambda *e: events.append(e), lambda _: space)
-    return clips, events
-
-
-def test_clips_are_made_and_reused(settings, tmp_path):
-    made = tmp_path / "made.mp4"
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=64x64:d=1", str(made)], check=True)
-    space = Space(lambda: ({"video": str(made), "subtitles": None}, 7))
-    clips, _ = animate(space, settings, tmp_path)
-    assert [c.name for c in clips] == ["clip_0.mp4", "clip_1.mp4"]
-    values, select = space.calls[0]
-    assert select == {"api_name": "/image_to_video"}
-    assert values["mode"] == "image-to-video" and values["num_frames"] == 89 and values["video_path"] is None
-    assert (values["width"], values["height"], values["frames_to_use"], values["randomize_seed"]) == (512, 896, 9, False)
-    animate(space, settings, tmp_path)
-    assert len(space.calls) == 2
-
-
-def test_quota_error_stops_asking(settings, tmp_path):
-    def refuse():
-        raise RuntimeError("You have exceeded your GPU quota (60s requested vs. 0s left).")
-
-    space = Space(refuse)
-    clips, events = animate(space, settings, tmp_path)
-    assert clips == [None, None] and len(space.calls) == 1
-    assert events[-2][1] == "warn" and events[-1][1] == "done"
-    animate(space, settings, tmp_path)
-    assert len(space.calls) == 1
-
-
-def test_hung_space_is_abandoned_on_time(settings, tmp_path):
-    space = Space(lambda: time.sleep(30))
-    started = time.monotonic()
-    assert animate(space, settings, tmp_path)[0] == [None, None]
-    assert time.monotonic() - started < 5
-
-
-def test_connection_trouble_and_opt_out_are_harmless(settings, tmp_path):
-    def broken(_):
-        raise ValueError("Could not find Space")
-
-    still = tmp_path / "s.jpg"
-    Image.new("RGB", (72, 128)).save(still)
-    arguments = (make_part(), [still, still], [3.0, 3.0], tmp_path)
-    assert i2v.animate_shots(*arguments, settings, lambda *_: None, broken) == [None, None]
-    off = settings.model_copy(update={"enable_free_i2v": False})
-    assert i2v.animate_shots(*arguments, off, lambda *_: None, lambda _: pytest.fail("connected")) == [None, None]
-
-
-# --- voices ---
-def test_voices_are_downloaded_whole(settings):
+# --- Piper ---
+def test_the_voice_is_downloaded_whole(settings):
     requests = []
 
     def handle(request):
         requests.append(str(request.url))
         half = request.url.path.endswith(".onnx")
-        return httpx.Response(200, content=b"half", headers={"content-length": "9"} if half else {})
+        return httpx.Response(200, content=b"half" if half else b"{}", headers={"content-length": "9"} if half else {})
 
     with pytest.raises(ffmpeg.MediaError, match="pratham-medium.onnx"):
         piper_voice.ensure(settings, httpx.Client(transport=httpx.MockTransport(handle)))
-    assert not (settings.voices_dir / "hi_IN-pratham-medium.onnx").exists() and not piper_voice.ready(settings)
+    assert not (settings.voices_dir / piper_voice.MODEL).exists() and not piper_voice.ready(settings)
     piper_voice.ensure(settings, httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, content=b"{}"))))
     assert piper_voice.ready(settings) and all(piper_voice.REVISION in url for url in requests)
 
 
-def test_every_role_and_emotion_has_a_voice():
-    assert set(voices.ROLES) == set(get_args(VoiceRole)) and set(piper_voice.FEELINGS) == set(get_args(Emotion))
-    assert {role.name for role in voices.ROLES.values()} == set(piper_voice.SPEAKERS)
-    assert len(set(voices.ROLES.values())) == len(voices.ROLES) and len(set(piper_voice.FEELINGS.values())) == len(piper_voice.FEELINGS)
-
-
-def spoken(tmp_path, monkeypatch, settings, feeling):
+def spoken(monkeypatch, settings, line):
     """A stand-in for Piper: a buzz whose pitch waves around 130 Hz, with a silence in the middle."""
     def read(*_):
         t = np.arange(int(piper_voice.RATE * 0.8)) / piper_voice.RATE
@@ -327,52 +225,65 @@ def spoken(tmp_path, monkeypatch, settings, feeling):
         return np.concatenate([buzz, np.zeros(int(piper_voice.RATE * 0.3)), buzz])
 
     monkeypatch.setattr(piper_voice, "_read", read)
-    target = tmp_path / "line.wav"
-    piper_voice.speak("नमस्ते", piper_voice.Speaker("rohan"), feeling, target, settings)
-    with wave.open(str(target), "rb") as file:
-        samples = np.frombuffer(file.readframes(file.getnframes()), np.int16) / 32768
+    samples = piper_voice.tell(line, settings)
     heard = parselmouth.Sound(samples, piper_voice.RATE).to_pitch(pitch_floor=65, pitch_ceiling=420).selected_array["frequency"]
-    heard = 12 * np.log2(heard[heard > 0]) if (heard > 0).any() else np.zeros(1)
-    return len(samples) / piper_voice.RATE, float(np.median(heard)), float(np.ptp(np.percentile(heard, [5, 95])))
+    return samples, heard
 
 
-def test_feelings_change_the_melody_and_pauses(tmp_path, monkeypatch, settings):
-    say = partial(spoken, tmp_path, monkeypatch, settings)
-    length, pitch, melody = say(piper_voice.FEELINGS["neutral"])
-    assert length == pytest.approx(1.9, abs=0.01)
-    excited, sad = say(piper_voice.FEELINGS["excited"]), say(piper_voice.FEELINGS["sad"])
-    assert excited[0] < length < sad[0]  # shorter and longer pauses
-    assert sad[1] < pitch - 1 and excited[1] > pitch + 2
-    assert say(piper_voice.Feeling(melody=1.6))[2] > melody * 1.3 and say(piper_voice.Feeling(melody=0.6))[2] < melody * 0.8
+def test_the_end_of_a_line_gives_it_its_feeling(monkeypatch, settings):
+    plain, loud = (spoken(monkeypatch, settings, line) for line in ("ये है.", "कमाल!"))
+    assert len(loud[0]) < len(plain[0])  # shorter pauses
+    middle = [12 * np.log2(np.median(h[h > 0])) for _, h in (plain, loud)]
+    assert middle[1] > middle[0] + 1
 
 
-@pytest.mark.parametrize("name", piper_voice.FEELINGS)
-def test_no_feeling_makes_the_voice_crack(tmp_path, monkeypatch, settings, name):
+@pytest.mark.parametrize("line", ["क्यों?", "कमाल!", "ये है."])
+def test_no_feeling_makes_the_voice_crack(monkeypatch, settings, line):
     """Cracks are sudden jumps in the melody, or samples that clip."""
-    spoken(tmp_path, monkeypatch, settings, piper_voice.FEELINGS[name])
-    with wave.open(str(tmp_path / "line.wav"), "rb") as file:
-        samples = np.frombuffer(file.readframes(file.getnframes()), np.int16) / 32768
-    assert 0.9 < np.abs(samples).max() < 0.96
-    heard = parselmouth.Sound(samples, piper_voice.RATE).to_pitch(pitch_floor=65, pitch_ceiling=420).selected_array["frequency"]
+    samples, heard = spoken(monkeypatch, settings, line)
+    assert np.abs(samples).max() == pytest.approx(0.95)
     together = (heard[:-1] > 0) & (heard[1:] > 0)
-    if name != "whisper":  # a whisper has no tone
-        assert together.sum() > 100
-        assert np.abs(12 * np.log2(heard[1:][together] / heard[:-1][together])).max() < 2
+    assert together.sum() > 100 and np.abs(12 * np.log2(heard[1:][together] / heard[:-1][together])).max() < 2
 
 
-def wav(seconds=0.5):
-    out = io.BytesIO()
-    with wave.open(out, "wb") as target:
-        target.setparams((1, 2, 24000, 0, "NONE", ""))
-        target.writeframes((np.sin(np.arange(int(24000 * seconds)) / 20) * 9000).astype(np.int16).tobytes())
-    return out.getvalue()
+# --- Wikipedia ---
+def test_the_best_part_of_an_article_is_found():
+    long = "Something else that has nothing to do with it, told at some length. " * 40
+
+    def answer(request):
+        query = request.url.params
+        assert request.headers["user-agent"] == "shorts-swarm/1.0"
+        if query.get("list") == "search":
+            return httpx.Response(200, json={"query": {"search": [{"title": "Track ballast"}, {"title": "Empty"}]}})
+        text = "" if query["titles"] == "Empty" else (
+            f"Ballast is the material which forms the trackbed of a railway line everywhere.\n{long}\n{long}\nSharp stones interlock, so the ballast carries the load of the train."
+            "\n== References ==\nSharp stones interlock and carry the load of the train, says a book that is only listed here.")
+        return httpx.Response(200, json={"query": {"pages": [{"title": query["titles"], "extract": text}]}})
+
+    client = httpx.Client(transport=httpx.MockTransport(answer), headers={"User-Agent": "shorts-swarm/1.0"})
+    found = sources.look_up("railway ballast", "Sharp stones interlock and carry the load", client)
+    assert [f["title"] for f in found] == ["Track ballast"] and found[0]["url"].endswith("/Track_ballast")
+    assert found[0]["text"].startswith("Ballast is the material") and "Sharp stones interlock, so" in found[0]["text"] and "says a book" not in found[0]["text"]
+    assert len(found[0]["text"]) <= sources.LONGEST + 5
 
 
-def test_music_lifts_only_in_the_last_part():
-    lines = [voices.Timing(0, 2), voices.Timing(2.2, 4)]
-    assert voices.lift_time(make_part(part_number=1), lines) is None
-    assert voices.lift_time(make_part(), lines) == 2.2
-    dark, bright = (np.abs(np.fft.rfft(voices._pad(voices.RATE * 8, lift)[-voices.RATE * 4:, 0])) for lift in (None, 0.0))
-    minor, major = round(174.61 * 4), round(185.0 * 4)
-    assert dark[minor - 2: minor + 3].max() > 10 * dark[major - 2: major + 3].max()
-    assert bright[major - 2: major + 3].max() > 10 * bright[minor - 2: minor + 3].max()
+@pytest.mark.parametrize("answer", [httpx.Response(403), httpx.Response(200, text="<html>"), httpx.Response(200, json={"error": "x"})])
+def test_a_run_goes_on_without_wikipedia(answer):
+    assert sources.look_up("x", "y", httpx.Client(transport=httpx.MockTransport(lambda _: answer))) == []
+
+
+# --- files and ffmpeg ---
+def test_a_file_is_only_reused_with_the_same_inputs(tmp_path):
+    path = tmp_path / "a.txt"
+    with files.replacing(path, files.key_of(1)) as temp:
+        temp.write_text("x")
+    assert files.is_current(path, files.key_of(1)) and not files.is_current(path, files.key_of(2))
+    with pytest.raises(ZeroDivisionError), files.replacing(path, "new"):
+        1 / 0  # noqa: B018
+    assert path.read_text() == "x" and list(tmp_path.glob(".tmp*")) == []
+
+
+def test_ffmpeg_errors_show_the_reason():
+    with pytest.raises(ffmpeg.MediaError, match="No such file"):
+        ffmpeg.run(["-i", "/nope.mp4", "-f", "null", "-"], 10)
+    assert subprocess.run(["ffmpeg", "-version"], capture_output=True, check=True)

@@ -6,12 +6,10 @@ langchain==1.7.1
 langchain-google-genai==4.6.1
 langchain-openai==1.8.11
 httpx==0.*
-feedparser==6.*
 google-api-python-client==2.*
 google-auth==2.*
 google-auth-oauthlib==1.*
 piper-tts==1.9.2
+onnx==1.*
 praat-parselmouth==0.4.7
 numpy==2.*
-pillow
-gradio_client

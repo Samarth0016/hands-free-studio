@@ -10,7 +10,7 @@ const SKIES = {
   dusk: { top: '#16264a', mid: '#54688f', low: '#d9a583', cloud: '#39415f', clouds: 0.75, sun: '#ffd9b0', power: 3.3, rim: '#6f8fff', rimPower: 1.2, fill: 0.75, ground: 'grass' },
   dawn: { top: '#3f6fae', mid: '#a9b9cf', low: '#f4d3b4', cloud: '#f7e2d6', clouds: 0.6, sun: '#ffe6c4', power: 3.2, rim: '#9fc0ff', rimPower: 0.9, fill: 0.85, ground: 'grass' },
   day: { top: '#2f78c8', mid: '#86bdea', low: '#dcebf5', cloud: '#ffffff', clouds: 0.8, sun: '#fff1da', power: 3.4, rim: '#bcd8ff', rimPower: 0.8, fill: 0.9, ground: 'grass' },
-  night: { top: '#050810', mid: '#0f1a30', low: '#263a5a', cloud: '#0a101c', clouds: 0.6, sun: '#a9c4ff', power: 1.9, rim: '#ffb066', rimPower: 1, fill: 0.8, ground: 'grass' },
+  night: { top: '#070d1c', mid: '#162544', low: '#37547f', cloud: '#0d1526', clouds: 0.6, sun: '#bcd0ff', power: 3, rim: '#ffb066', rimPower: 1.3, fill: 0.9, ground: 'grass' },
   storm: { top: '#1c2735', mid: '#465867', low: '#8b9aa4', cloud: '#19222c', clouds: 0.85, sun: '#dfe9ff', power: 2.8, rim: '#7fd9ff', rimPower: 1.4, fill: 1.05, ground: 'grass' },
   space: { top: '#020308', mid: '#05070f', low: '#0a0f1f', cloud: '#1a1f3f', clouds: 0.5, sun: '#fff4e0', power: 4.2, rim: '#5f8fff', rimPower: 1.6, fill: 0.5, ground: 'none', stars: true },
   underwater: { top: '#2f9fc4', mid: '#12607f', low: '#0a3a52', cloud: '#59c3dd', clouds: 0.3, sun: '#c4f4ff', power: 2.6, rim: '#4fd0ff', rimPower: 1.2, fill: 0.9, ground: 'sand', mist: 5 },
@@ -21,6 +21,9 @@ const GROUNDS = {
   grass: ['grass', '#5b7a38', '#6f7f3d', 'blades'], sand: ['sand', '#cfae76', '#b98f58', 'pebbles'], soil: ['soil', '#6d5440', '#4d3b2e', 'pebbles'], gravel: ['gravel', '#aaa299', '#857e78', 'pebbles'],
   road: ['asphalt', '#46484d', '#393b40'], concrete: ['concrete', '#aba79e', '#928d84'], tiles: ['tiles', '#cfc8ba', '#c2baab'], wood: ['wood', '#8f6d49', '#7c5d3e'], snow: ['snow', '#eef3f8', '#dbe5ef'], water: ['water', '#2b6a8c', '#24607f'],
 }
+
+/** A colour of the sky as light: however dark the sky is, the things below it stay visible, as in a film. */
+const lit = (color, least) => { const c = new THREE.Color(color), m = Math.max(c.r, c.g, c.b); return c.multiplyScalar(Math.max(1, least / Math.max(m, 1e-3))) }
 
 export class Stage {
   /** reel: { duration, handle, world, beats: [{ start, end }], captions: [{ start, end, words: [{ text, start, end }] }] } */
@@ -37,12 +40,12 @@ export class Stage {
   }
   sky(kind, tint) {
     const name = kind + (tint ?? ''); if (this.skies[name]) return this.skies[name]
-    const s = { ...(SKIES[kind] ?? SKIES.dusk) }; if (tint) { const c = new THREE.Color(tint), hsl = c.getHSL({}); for (const [k, v] of kind === 'studio' ? [['top', 0.035], ['mid', 0.09], ['low', 0.2]] : [['top', 0.12], ['mid', 0.34], ['low', 0.66]]) s[k] = '#' + c.setHSL(hsl.h, hsl.s * (kind === 'studio' ? 0.62 : 1), kind === 'studio' ? v : hsl.l * v).getHexString() }
+    const s = { ...(SKIES[kind] ?? SKIES.dusk) }; if (tint) { const c = new THREE.Color(tint), hsl = c.getHSL({}); for (const [k, v] of kind === 'studio' ? [['top', 0.035], ['mid', 0.09], ['low', 0.2]] : [['top', 0.12], ['mid', 0.34], ['low', 0.66]]) s[k] = '#' + c.setHSL(hsl.h, hsl.s * (kind === 'studio' ? 0.62 : 1), kind === 'studio' ? v : Math.max(hsl.l, 0.34) * v).getHexString() }
     const [top, mid, low, cloud] = [s.top, s.mid, s.low, s.cloud ?? s.mid].map((q) => new THREE.Color(q)), c = new THREE.Color()
     const map = apart('sky', () => { const n = fbm(512, 5, 5); return texture('sky' + name, 512, (x, y, i) => {
-      const e = 1 - y / 256; c.copy(low).lerp(mid, smooth(e / 0.28)).lerp(top, smooth((e - 0.2) / 0.7))
+      const e = kind === 'space' ? Math.abs(1 - y / 256) : 1 - y / 256; c.copy(low).lerp(mid, smooth(e / 0.28)).lerp(top, smooth((e - 0.2) / 0.7))
       if (e > 0) c.lerp(cloud, s.clouds * smooth((n[i] - 0.48) / 0.22) * smooth(e / 0.12))
-      if (e < 0) c.copy(low).lerp(top, kind === 'space' ? 1 : 0.85 * smooth(-e / 0.5)) // no seam where the ground ends
+      if (e < 0) c.copy(low).lerp(top, 0.85 * smooth(-e / 0.5)) // no seam where the ground ends
       const q = c.clone().convertLinearToSRGB(); return [q.r, q.g, q.b].map((v) => 255 * v)
     }, { colour: true }) })
     map.mapping = THREE.EquirectangularReflectionMapping
@@ -55,7 +58,7 @@ export class Stage {
     if (this.on === i) return; if (this.on !== undefined) this.scene.remove(this.beats[this.on].all)
     this.on = i; const b = this.beat(i), s = b.sky; this.scene.add(b.all)
     this.scene.background = s.map; this.scene.environment = s.light; this.scene.environmentIntensity = s.fill; this.scene.fog.color.set(s.low); this.gl.toneMappingExposure = 1.05
-    this.sun.color.set(s.sun); this.rim.color.set(s.rim); this.rim.intensity = s.rimPower; this.fill.color.set(s.mid).lerp(new THREE.Color(s.low), 0.45); this.fill.groundColor.set(s.low).multiplyScalar(0.35); this.fill.intensity = s.fill * 2.6
+    this.sun.color.set(s.sun); this.rim.color.set(s.rim); this.rim.intensity = s.rimPower; this.fill.color.copy(lit(s.mid, 0.16)).lerp(lit(s.low, 0.22), 0.45); this.fill.groundColor.copy(lit(s.low, 0.22)).multiplyScalar(0.35); this.fill.intensity = s.fill * 2.6
   }
   screen(p) { const s = v3(p).project(this.camera); return [(s.x + 1) / 2 * W, (1 - s.y) / 2 * H, s.z < 1] }
 

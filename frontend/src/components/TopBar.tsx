@@ -15,7 +15,7 @@ export function TopBar({ state, clock, offline }: Props) {
       {state.demo && (
         <p className="notice">
           <span className="wrap">
-            <strong>Demo mode.</strong> Stories, pictures, voices and uploads are stand-ins. Nothing reaches YouTube.
+            <strong>Demo mode.</strong> The script, the scenes and the voice are a stored sample. Nothing reaches YouTube.
           </span>
         </p>
       )}

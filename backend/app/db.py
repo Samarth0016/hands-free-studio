@@ -1,7 +1,7 @@
 import json
 import sqlite3
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -35,9 +35,19 @@ DROP TABLE runs_old;
 COMMIT;
 """
 
+# The studio used to make stories in two parts. Their prompts are kept under another name, and a story that was being made starts again as a reel.
+STORIES_TO_REELS = """
+BEGIN;
+UPDATE prompts SET agent_id = 'story ' || agent_id;
+UPDATE videos SET status = 'Not finished' WHERE status IN ('Rendering', 'Rendered') AND youtube_id = '';
+UPDATE runs SET state = '{}', attempt = 0, status = 'retrying', next_attempt_at = NULL WHERE status IN ('running', 'retrying', 'waiting');
+PRAGMA user_version = 1;
+COMMIT;
+"""
+
 
 def now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 class DB:
@@ -64,6 +74,8 @@ class DB:
             self.run(f"ALTER TABLE videos DROP COLUMN {name}")
         for name in NEW_VIDEO_COLUMNS.keys() - videos:
             self.run(f"ALTER TABLE videos ADD COLUMN {name} {NEW_VIDEO_COLUMNS[name]}")
+        if not self.one("PRAGMA user_version")["user_version"]:
+            self._con.executescript(STORIES_TO_REELS)
 
     def all(self, sql: str, *args: Any) -> list[dict]:
         with self._lock:

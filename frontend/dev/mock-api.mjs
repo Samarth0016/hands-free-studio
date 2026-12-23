@@ -26,31 +26,29 @@ const now = () => new Date(Date.parse(at(TODAY, CLOCK[scenario])) + Date.now() -
 // --- crew -------------------------------------------------------------------
 
 const CREW = [
-  ['analyst', 'Analyst', 'agent', 'Reads yesterday’s YouTube numbers and tells the crew what worked and what to try next.'],
-  ['scout', 'Scout', 'agent', 'Finds fresh, human story angles for today.'],
-  ['writer', 'Writer', 'agent', 'Writes the full two-part Hindi story, with characters and dialogue.'],
-  ['critic', 'Critic', 'agent', 'Scores every draft, asks for changes and picks the one to make.'],
-  ['director', 'Director', 'agent', 'Turns each line of dialogue into a shot: picture, movement and camera.'],
-  ['publisher', 'Publisher', 'agent', 'Writes the YouTube title, description and hashtags for each part.'],
-  ['voice', 'Voice', 'worker', 'Speaks the dialogue.'],
-  ['artist', 'Artist', 'worker', 'Paints a picture for every shot.'],
-  ['animator', 'Animator', 'worker', 'Brings the pictures to life.'],
-  ['editor', 'Editor', 'worker', 'Cuts pictures, voice and captions into one video.'],
-  ['uploader', 'Uploader', 'worker', 'Uploads both parts to YouTube.'],
+  ['analyst', 'Analyst', 'agent', 'Reads YouTube numbers and tells the team what to learn'],
+  ['scout', 'Scout', 'agent', 'Finds everyday things nobody has asked “why” about'],
+  ['writer', 'Writer', 'agent', 'Writes several scripts at once, then polishes the winner'],
+  ['critic', 'Critic', 'agent', 'Checks the facts, scores the scripts and sends the best one back until it is good'],
+  ['director', 'Director', 'agent', 'Builds a 3D scene for every sentence, looks at it and improves it'],
+  ['publisher', 'Publisher', 'agent', 'Writes the title, description and hashtags'],
+  ['voice', 'Voice', 'worker', 'Reads the script aloud and times every word'],
+  ['camera', 'Camera', 'worker', 'Films the 3D scenes, frame by frame'],
+  ['editor', 'Editor', 'worker', 'Adds music and sounds and cuts the reel'],
+  ['uploader', 'Uploader', 'worker', 'Uploads the reel to YouTube'],
 ]
 
 const DONE = {
-  analyst: ['08:02', 'Read 12 videos. Family stories hold viewers longest.'],
-  scout: ['09:01', 'Found 3 angles'],
-  writer: ['09:05', 'Drafted 3 stories'],
-  critic: ['09:08', 'Picked “Aakhri Chitthi”, 8.6 out of 10'],
-  director: ['09:11', 'Planned 26 shots'],
-  publisher: ['09:12', 'Wrote 2 titles'],
-  voice: ['09:14', 'Part 2 of 2, 13 lines'],
-  artist: ['09:19', 'Part 2 of 2, 13 pictures'],
-  animator: ['09:36', 'Part 2 of 2, 4 shots moving'],
-  editor: ['09:44', 'Part 2 of 2, 52 seconds'],
-  uploader: ['09:48', 'Both parts are on YouTube as private'],
+  analyst: ['08:02', 'Read 12 videos. Try next: open on a bold claim'],
+  scout: ['09:01', 'Found 3 questions'],
+  writer: ['09:05', 'Wrote 3 scripts'],
+  critic: ['09:08', 'Chose “Cooker Ki Seeti”, 8.6 out of 10'],
+  director: ['09:18', '8 scenes are ready'],
+  publisher: ['09:19', 'Wrote the title “Cooker seeti kyun maarta hai?”'],
+  voice: ['09:10', 'Read 35 seconds with Charon'],
+  camera: ['09:24', 'Filmed 1,052 pictures'],
+  editor: ['09:25', 'Finished a 35 second reel'],
+  uploader: ['09:26', 'The reel is on YouTube as private'],
 }
 
 /** Everyone before `id` is done, `id` has the given status, everyone after is idle. */
@@ -71,20 +69,18 @@ function crew(id, status, detail, since) {
 
 const setup = (missing = []) => [
   { key: 'scripts', label: 'Gemini or OpenAI', required: true, hint: 'Set GEMINI_API_KEY (free) or OPENAI_API_KEY in .env' },
-  { key: 'cloudflare', label: 'Cloudflare', required: true, hint: 'Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in .env' },
   { key: 'youtube', label: 'YouTube sign-in', required: true, hint: 'Run: docker compose run --rm --service-ports signin' },
-  { key: 'huggingface', label: 'Hugging Face', required: false, hint: 'Set HF_TOKEN in .env to animate more shots' },
 ].map((item) => ({ ...item, ok: !missing.includes(item.key) }))
 
 const CANDIDATES = [
-  { title: 'Aakhri Chitthi', premise: 'Ek postman ko apne hi pita ki likhi chitthi milti hai, bees saal der se. Use pahunchane ke liye use us ghar lautna hoga jise usne chhod diya tha.', score: 8.6, chosen: true },
-  { title: 'छत वाली दोस्ती', premise: 'दो पड़ोसी बच्चे पतंग काटने पर दुश्मन बन जाते हैं, फिर एक तूफ़ान की रात उन्हें एक ही छत पर रोक देती है।', score: 7.9, chosen: false },
-  { title: 'Udhaar Ki Muskaan', premise: 'A tea seller keeps a ledger of kindness instead of money, until someone comes to settle every debt.', score: 7.1, chosen: false },
+  { title: 'Cooker Ki Seeti', premise: 'Pressure cooker seeti kyun maarta hai?', score: 8.6, chosen: true },
+  { title: 'Hawai Jahaz Ki Khidki', premise: 'Hawai jahaz ki khidki gol kyun hoti hai?', score: 7.9, chosen: false },
+  { title: 'पटरी के नीचे पत्थर', premise: 'रेल की पटरी के नीचे नुकीले पत्थर क्यों बिछे होते हैं?', score: 7.1, chosen: false },
 ]
 
 const run = (status, extra = {}) => ({
   id: 41, date: TODAY, status, attempt: 1, max_attempts: 3, next_attempt_at: null,
-  series_title: 'Aakhri Chitthi', core_message: 'Maafi maangne mein kabhi itni der nahi hoti ki darwaza hi na khule.',
+  title: 'Cooker Ki Seeti', question: 'Pressure cooker seeti kyun maarta hai?',
   error: '', started_at: at(TODAY, '09:00'), finished_at: null, candidates: CANDIDATES, ...extra,
 })
 
@@ -93,47 +89,48 @@ const log = (...rows) => rows.map(([day, time, agent, message, level = 'info'], 
 }))
 
 const OLDER_LOG = [
-  [TODAY, '08:02', 'analyst', 'Read 12 videos. Family stories hold viewers longest.'],
-  [TODAY, '08:00', 'analyst', 'Reading the last 14 days of views, likes and comments'],
-  [YESTERDAY, '09:52', 'uploader', 'Part 2 uploaded to YouTube as private'],
-  [YESTERDAY, '09:50', 'uploader', 'Part 1 uploaded to YouTube as private'],
-  [YESTERDAY, '09:47', 'editor', 'Part 2 is 49 seconds long'],
+  [TODAY, '08:02', 'analyst', 'Read 12 videos. Try next: open on a bold claim'],
+  [YESTERDAY, '09:52', 'uploader', 'The reel is on YouTube as private'],
+  [YESTERDAY, '09:50', 'editor', 'Finished a 37 second reel'],
+  [YESTERDAY, '09:49', 'camera', 'Filmed 1,110 pictures'],
 ]
 const RUN_LOG = [
-  [TODAY, '09:19', 'artist', 'Part 2: all 13 pictures finished'],
-  [TODAY, '09:17', 'artist', 'Part 2, shot 6 came back blank. Painting it again.', 'warn'],
-  [TODAY, '09:14', 'voice', 'Part 2: 13 lines spoken'],
-  [TODAY, '09:12', 'publisher', 'Wrote titles and hashtags for both parts'],
-  [TODAY, '09:11', 'director', 'Planned 26 shots across two parts'],
-  [TODAY, '09:08', 'critic', 'Picked “Aakhri Chitthi” with 8.6 out of 10'],
-  [TODAY, '09:07', 'critic', '“छत वाली दोस्ती” needs a stronger opening line'],
-  [TODAY, '09:05', 'writer', 'Drafted 3 stories'],
-  [TODAY, '09:01', 'scout', 'Found 3 angles in 40 headlines'],
+  [TODAY, '09:19', 'publisher', 'Wrote the title “Cooker seeti kyun maarta hai?”'],
+  [TODAY, '09:18', 'director', '8 scenes are ready'],
+  [TODAY, '09:18', 'director', 'Scene 4 could not be drawn, so the scene next to it stays longer', 'warn'],
+  [TODAY, '09:15', 'director', 'Improved 5 of 8 scenes'],
+  [TODAY, '09:12', 'director', 'Built 8 scenes'],
+  [TODAY, '09:10', 'voice', 'Read 35 seconds with Charon'],
+  [TODAY, '09:08', 'critic', 'Chose “Cooker Ki Seeti”, 8.6 out of 10'],
+  [TODAY, '09:07', 'critic', 'Picked “Cooker Ki Seeti” with 7.8 out of 10, weakest on hook'],
+  [TODAY, '09:05', 'writer', 'Wrote 3 scripts'],
+  [TODAY, '09:01', 'scout', 'Found 3 questions'],
 ]
 
-const STORIES = [
-  [YESTERDAY, 'Nani Ka Radio', ['Radio jo sirf raat ko bolta hai', 'Nani ne aakhir kya suna?'], [[312, 24, 3], [208, 19, 1]]],
-  ['2026-12-20', 'टूटी घड़ी', ['रुकी हुई घड़ी का राज़ #shorts', 'जब समय फिर चल पड़ा #shorts'], [[1204, 86, 9], [987, 71, 12]]],
-  ['2026-12-19', 'Peepal Ke Neeche', ['Gaon ka woh ped jise koi kaat nahi paya', 'Jad se judi ek purani kasam'], [[845, 52, 4], [790, 61, 7]]],
+/** Reels, and one story from the first weeks with its two parts. */
+const MADE = [
+  [YESTERDAY, 'Patri Ke Neeche Patthar', ['Rail ki patri ke neeche nukeele patthar kyun hote hain?'], [[312, 24, 3]]],
+  ['2026-12-20', 'Hawai Jahaz Ki Khidki', ['Hawai jahaz ki khidki gol kyun hoti hai? #shorts'], [[1204, 86, 9]]],
+  ['2026-12-19', 'पानी की टंकी', ['छत पर पानी की टंकी काली क्यों होती है?'], [[845, 52, 4]]],
   ['2026-12-18', 'Do Rupaye Ka Sikka', ['Ek sikke ne dosti kaise badal di', 'Sikka wapas kiske paas aaya?'], [[15320, 1104, 88], [11876, 940, 63]]],
 ]
-function videos(from = 0) {
-  return STORIES.slice(from).flatMap(([date, series, titles, stats], story) =>
-    [2, 1].map((part) => {
-      const [views, likes, comments] = stats[part - 1]
-      const key = `${date}-p${part}`
-      const removed = story === 3 // old files are cleaned up; the YouTube copy stays
+function videos() {
+  return MADE.flatMap(([date, title, titles, stats], place) =>
+    titles.map((name, part) => {
+      const [views, likes, comments] = stats[part]
+      const key = `${date}-p${part + 1}`
+      const removed = place === 2 // the file is gone; the YouTube copy stays
       return {
-        part_key: key, title: titles[part - 1], part_label: part === 1 ? 'PART 1/2' : 'PART 2/2 FINALE', series_title: series, date,
-        status: 'uploaded', youtube_url: `https://www.youtube.com/watch?v=mock${key}`,
-        views, likes, comments, duration: 44 + part * 4 + story, file_url: removed ? '' : `/api/media/${key}.mp4`, poster_url: `/api/media/${key}.jpg`,
+        part_key: key, title: name, part_label: titles.length > 1 ? `PART ${part + 1}/2` : '', series_title: title, date,
+        status: 'Uploaded (Private)', youtube_url: `https://www.youtube.com/watch?v=mock${key}`,
+        views, likes, comments, duration: 34 + place, file_url: removed ? '' : `/api/media/${key}.mp4`, poster_url: `/api/media/${key}.jpg`,
       }
     }),
   )
 }
-const freshPart = {
-  part_key: `${TODAY}-p1`, title: 'Bees saal purani chitthi ka raaz', part_label: 'PART 1/2', series_title: 'Aakhri Chitthi', date: TODAY,
-  status: 'rendering', youtube_url: '', views: 0, likes: 0, comments: 0, duration: null, file_url: '', poster_url: '',
+const freshReel = {
+  part_key: `${TODAY}-p1`, title: 'Cooker seeti kyun maarta hai?', part_label: '', series_title: 'Cooker Ki Seeti', date: TODAY,
+  status: 'Rendering', youtube_url: '', views: null, likes: null, comments: null, duration: null, file_url: '', poster_url: '',
 }
 
 function state() {
@@ -150,45 +147,45 @@ function state() {
 
   switch (scenario) {
     case 'running': {
-      const shot = 5 + (Math.floor((Date.now() - started) / 4000) % 9)
-      return { ...base, agents: crew('animator', 'working', `Animating part 2, shot ${shot} of 13`, '09:19'), videos: [freshPart, ...videos()] }
+      const done = 12 + (Math.floor((Date.now() - started) / 1000) % 80)
+      return { ...base, agents: crew('camera', 'working', `Filming 8 scenes, ${done}% done`, '09:19'), videos: [freshReel, ...videos()] }
     }
     case 'early':
       return {
-        ...base, demo: true, agents: crew('writer', 'working', 'Drafting 3 stories', '09:01'),
-        run: run('running', { series_title: '', core_message: '', candidates: undecided.slice(0, 2) }), events: log(RUN_LOG.at(-1), ...OLDER_LOG),
+        ...base, demo: true, agents: crew('writer', 'working', 'Writing 3 scripts', '09:01'),
+        run: run('running', { title: '', question: '', candidates: undecided.slice(0, 2) }), events: log(RUN_LOG.at(-1), ...OLDER_LOG),
       }
     case 'done':
       return {
-        ...base, schedule: production('done'), run: run('done', { finished_at: at(TODAY, '09:48') }),
-        events: log([TODAY, '09:48', 'uploader', 'Both parts uploaded to YouTube as private'], ...RUN_LOG, ...OLDER_LOG),
+        ...base, schedule: production('done'), run: run('done', { finished_at: at(TODAY, '09:26') }),
+        events: log([TODAY, '09:26', 'uploader', 'The reel is on YouTube as private'], ...RUN_LOG, ...OLDER_LOG),
       }
     case 'idle':
       return {
-        ...base, agents: crew('analyst', 'idle', '', '08:00').map((member) => ({ ...member, started_at: null })), events: log(...OLDER_LOG.slice(2)),
+        ...base, agents: crew('analyst', 'idle', '', '08:00').map((member) => ({ ...member, started_at: null })), events: log(...OLDER_LOG.slice(1)),
         schedule: {
           analytics: { time: '08:00', next: at(TODAY, '08:00'), last: at(YESTERDAY, '08:00'), last_status: 'done' },
           production: { time: '09:00', next: at(TODAY, '09:00'), last: at(YESTERDAY, '09:00'), last_status: 'done' },
         },
-        run: run('done', { id: 40, date: YESTERDAY, series_title: 'Nani Ka Radio', core_message: 'Jo log chale jaate hain, unki kahaniyan nahi jaati.', started_at: at(YESTERDAY, '09:00'), finished_at: at(YESTERDAY, '09:52') }),
+        run: run('done', { id: 40, date: YESTERDAY, title: 'Patri Ke Neeche Patthar', question: 'Rail ki patri ke neeche nukeele patthar kyun bichhe hote hain?', started_at: at(YESTERDAY, '09:00'), finished_at: at(YESTERDAY, '09:52') }),
       }
     case 'waiting':
       return {
-        ...base, schedule: production('waiting'), setup: setup(['scripts', 'youtube', 'huggingface']), agents: crew('scout', 'waiting', 'OpenAI is not set up', '09:00'),
-        run: run('waiting', { series_title: '', core_message: '', candidates: [], error: 'OpenAI is not set up', next_attempt_at: at(TODAY, '09:10') }),
-        events: log([TODAY, '09:00', 'scout', 'OPENAI_API_KEY is missing, so the run is waiting', 'warn'], ...OLDER_LOG),
+        ...base, schedule: production('waiting'), setup: setup(['scripts', 'youtube']), agents: crew('scout', 'waiting', 'Gemini rejected the key. Check GEMINI_API_KEY in .env', '09:00'),
+        run: run('waiting', { title: '', question: '', candidates: [], error: 'Gemini rejected the key. Check GEMINI_API_KEY in .env', next_attempt_at: at(TODAY, '09:10') }),
+        events: log([TODAY, '09:00', 'scout', 'Gemini rejected the key. Check GEMINI_API_KEY in .env', 'warn'], ...OLDER_LOG),
       }
     case 'quota':
       return {
-        ...base, schedule: production('waiting'), agents: crew('artist', 'waiting', 'Daily picture allowance used up', '09:14'),
-        run: run('waiting', { error: 'Cloudflare’s free pictures for today are used up', next_attempt_at: at(TOMORROW, '05:30') }),
-        events: log([TODAY, '09:16', 'artist', 'Cloudflare’s free pictures for today are used up', 'warn'], ...RUN_LOG.slice(2), ...OLDER_LOG),
+        ...base, schedule: production('waiting'), agents: crew('director', 'waiting', 'Gemini is overloaded right now', '09:14'),
+        run: run('waiting', { error: 'Gemini is overloaded right now', next_attempt_at: at(TODAY, '09:26') }),
+        events: log([TODAY, '09:16', 'director', 'Gemini is overloaded right now', 'warn'], ...RUN_LOG.slice(5), ...OLDER_LOG),
       }
     case 'retrying':
       return {
         ...base, agents: crew('editor', 'failed', 'ffmpeg stopped with code 1', '09:29'),
-        run: run('retrying', { attempt: 2, error: 'The editor could not join the clips for part 1', next_attempt_at: at(TODAY, '09:40') }),
-        events: log([TODAY, '09:29', 'editor', 'The editor could not join the clips for part 1', 'error'], ...RUN_LOG, ...OLDER_LOG),
+        run: run('retrying', { attempt: 2, error: 'ffmpeg failed: no space left on device', next_attempt_at: at(TODAY, '09:40') }),
+        events: log([TODAY, '09:29', 'editor', 'ffmpeg failed: no space left on device', 'error'], ...RUN_LOG, ...OLDER_LOG),
       }
     case 'failed':
       return {
@@ -209,31 +206,28 @@ function state() {
 
 // --- prompts ----------------------------------------------------------------
 
-const WRITER = `You write original Hindi short stories for a 3D-animated YouTube Shorts channel.
-
-Each story has exactly two parts. Part 1 ends on a question the viewer has to have answered. Part 2 answers it and lands the message.
+const WRITER = `You write the reels of SochaKabhi, a Hindi YouTube Shorts channel that answers one everyday "why" in about 35 seconds.
 
 How to write
-- Open inside a moment, never with background. The first line has to stop a thumb.
-- Three characters at most. Give each one a want that collides with another's.
-- Dialogue is everyday spoken Hindi in Devanagari, the way people talk at home. Write numbers as words.
-- Start cold: distance, silence, blue light. Let warmth in only when someone chooses to be kind.
-- Show the message through what a character does. Nobody explains it out loud until the last line.
+- The first beat stops the thumb. Name the thing within the first five words.
+- Kill the wrong guess quickly, then go step by step. One idea a beat.
+- Make a number felt with something from daily life. Two numbers in a reel are plenty.
+- End on one specific person to send it to.
 
-Example of an opening line
-"बीस साल बाद यह चिट्ठी मुझे ही क्यों मिली?"
+Example of a first line
+"कभी सोचा है, रेल की पटरी के नीचे ये नुकीले पत्थर क्यों बिछे होते हैं?"
 
 Avoid
-- Known characters, brands and retold folk tales.
-- Violence, illness as a twist, and dream endings.`
+- Greetings, textbook words and lines that are hard to say aloud.
+- Claims that the sources don't support.`
 
 const DEFAULTS = {
-  analyst: 'You study how the channel’s recent shorts performed.\n\nCompare views, likes and comments across the last 14 days. Say what works, what to avoid, and one thing to try next. Use only the numbers you are given.',
-  scout: 'You find story angles for a Hindi 3D-animated Shorts channel.\n\nRead today’s headlines for moods and tensions, not for plots. Return three original premises, each built on one human truth.',
+  analyst: 'You are the audience analyst.\n\nCompare similar reels with each other. Say what works, what to avoid, and one thing to try next. Use only the numbers you are given.',
+  scout: 'You are the question scout.\n\nFind things that everybody has seen and nobody has asked about, with a real reason that a 3D model can show.',
   writer: WRITER,
-  critic: 'You are the toughest reader the writer has.\n\nScore each story from 0 to 10 for hook, clarity, emotion and ending. List concrete changes that would raise the score. Do not be polite about a weak first line.',
-  director: 'You turn dialogue into shots for vertical 3D animation.\n\nGive one shot per line of dialogue. Keep every character’s look identical from shot to shot. Begin in cool blue light and finish in warm amber.',
-  publisher: 'You write the YouTube listing for each part.\n\nTitles stay under 70 characters, in Hinglish, and never give away the ending. Add five to eight hashtags.',
+  critic: 'You are the toughest editor in science video.\n\nCheck every claim against the sources first. Then score hook, clarity, surprise, pictures, Hindi and sharing from 0 to 10.',
+  director: 'You turn a finished script into moving 3D pictures.\n\nFor every beat ask what the viewer must see to believe the sentence, and build that.',
+  publisher: 'You write what viewers see around the video.\n\nTitles stay under 70 characters, in Hinglish, and never give the answer away.',
 }
 const item = (id) => {
   const [, name, , role] = CREW.find(([member]) => member === id)
@@ -249,8 +243,8 @@ function store(id, prompt, when = now()) {
   }
   return prompts[id]
 }
-store('writer', WRITER.replace('Three characters at most.', 'Two characters at most.'), at('2026-12-18', '20:15'))
-store('writer', WRITER.replace('- Three characters at most.', '- Four characters at most, one of them a child.'), at('2026-12-20', '21:40'))
+store('writer', WRITER.replace('Two numbers', 'Three numbers'), at('2026-12-18', '20:15'))
+store('writer', WRITER.replace('One idea a beat.', 'One idea a beat, and a joke in the middle.'), at('2026-12-20', '21:40'))
 
 // --- http -------------------------------------------------------------------
 
@@ -271,7 +265,7 @@ function sendVideo(request, response) {
   response.end(sample.subarray(from, to + 1))
 }
 
-/** A simple scene per story, cold for part 1 and warm for part 2. */
+/** A simple picture for each video, cold for the first part and warm for the second. */
 function poster(key) {
   const day = Number(key.slice(8, 10))
   const warm = key.endsWith('p2')

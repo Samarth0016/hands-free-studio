@@ -8,12 +8,12 @@ import pytest
 from app.agents import Agents, BadOutput
 from app.config import Settings
 from app.errors import QuotaError, SetupError
-from app.schemas import Lessons, Listing, Review, Scouting, ShotList, Story
+from app.schemas import Lessons, Listing, Review, Scenes, Scouting, Script
 from langchain.agents.structured_output import ProviderStrategy
 
 GOOD = {"what_works": ["a"], "what_to_avoid": [], "next_experiment": "b"}
 BAD = {**GOOD, "next_experiment": "bad"}
-SHAPES = [Lessons, Scouting, Story, Review, ShotList, Listing]
+SHAPES = [Lessons, Scouting, Script, Review, Scenes, Listing]
 
 
 def failure(code, message="x", status="UNAVAILABLE", **more):
@@ -104,6 +104,15 @@ def test_gemini_gets_the_prompt_the_task_and_the_shape(server):
     assert set(body["generationConfig"]["responseJsonSchema"]["properties"]) == set(GOOD)
 
 
+@pytest.mark.parametrize("keys", [{"gemini_api_key": "k"}, {"openai_api_key": "k"}])
+def test_an_agent_can_look_at_pictures(server, keys):
+    server.answers = [(200, GOOD)]
+    task = [{"type": "text", "text": "look"}, {"type": "image", "base64": "AAAA1234", "mime_type": "image/jpeg"}]
+    asyncio.run(Agents(Settings(_env_file=None, **keys)).ask("the prompt", task, Lessons))
+    sent = json.dumps(server.seen[0][1])
+    assert '"look"' in sent and "AAAA1234" in sent and "image/jpeg" in sent
+
+
 def test_a_broken_rule_goes_back_to_the_agent(server):
     server.answers = [(200, BAD), (200, GOOD)]
     assert ask(no_bad_experiments).next_experiment == "b"
@@ -139,7 +148,7 @@ def test_a_used_up_model_is_left_at_once(server):
     (failure(400, "API key not valid. Please pass a valid API key.", "INVALID_ARGUMENT"), SetupError, "GEMINI_API_KEY", 1),
     (failure(403, "denied", "PERMISSION_DENIED"), SetupError, "GEMINI_API_KEY", 1),
     (failure(404, "not found", "NOT_FOUND"), SetupError, "GEMINI models", 3),
-    (failure(503, "high demand"), RuntimeError, "Gemini is not answering", 9)])
+    (failure(503, "high demand"), QuotaError, "overloaded", 9)])
 def test_gemini_problems_are_named(server, answer, error, text, calls):
     server.answers = [answer]
     with pytest.raises(error, match=text):

@@ -1,15 +1,15 @@
 .videos { padding-block: 48px 8px; }
 
-.stories-made {
+.made {
   position: relative;
   display: grid;
   margin-top: 8px;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
-  gap: 40px 32px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  gap: 40px 28px;
 }
-/* On a phone the stories are a shelf to swipe, with the next one peeking in. */
+/* On a phone the reels are a shelf to swipe, with the next one peeking in. */
 @media (max-width: 699px) {
-  .stories-made {
+  .made {
     grid: auto / auto-flow min(19.5rem, 84vw);
     gap: 20px;
     margin-inline: calc(-1 * clamp(16px, 3vw, 40px));
@@ -18,12 +18,14 @@
     scroll-snap-type: x proximity;
     scroll-padding-inline: 16px;
   }
-  .stories-made article { scroll-snap-align: start; }
+  .made article { scroll-snap-align: start; }
 }
 
-.stories-made h3 { font-size: 1.3125rem; }
+.made h3 { font-size: 1.3125rem; }
+@media (min-width: 700px) { .made article:has(.parts) { grid-column: span 2; } }
 .made-on { font-size: 0.9375rem; color: var(--ink-soft); }
 .parts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+.part-alone { margin-top: 10px; }
 
 .poster {
   position: relative;

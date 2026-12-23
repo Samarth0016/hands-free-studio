@@ -4,6 +4,7 @@ Middleware does the rest: production rules send a broken answer back to the agen
 its daily allowance or is overloaded, the next one takes over.
 """
 import asyncio
+import logging
 from collections.abc import Callable
 from typing import TypeVar
 
@@ -22,9 +23,11 @@ from pydantic import BaseModel
 from .config import Settings
 from .errors import QuotaError, SetupError
 
+log = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
 TRIES = 3
-TIMEOUT = 300  # seconds; a free Gemini model can take three minutes for one story
+TIMEOUT = 420  # seconds; a free Gemini model can take minutes for the scenes of a reel
+BUSY_MINUTES = 10  # a wait, not a failure: free Gemini is often overloaded for a while
 
 
 class BadOutput(ValueError):
@@ -80,7 +83,8 @@ class Agents:
         # For this client max_retries=1 means one request. The middleware below does the retrying.
         return [ChatGoogleGenerativeAI(model=n.strip(), api_key=s.gemini_api_key, timeout=TIMEOUT, max_retries=1) for n in names if n.strip()]
 
-    async def ask(self, system: str, task: str, shape: type[T], check: Callable[[T], None] | None = None, fast: bool = False) -> T:
+    async def ask(self, system: str, task: str | list[dict], shape: type[T], check: Callable[[T], None] | None = None, fast: bool = False) -> T:
+        """task is a text, or a list of texts and pictures."""
         if self.settings.demo:
             from .demo import fake_answer
 
@@ -99,6 +103,7 @@ class Agents:
         try:
             result = await agent.ainvoke({"messages": [HumanMessage(task)]})
         except (ModelError, StructuredOutputError) as e:
+            log.warning("No answer for %s: %s", shape.__name__, " ".join(str(e).split())[:1500])
             raise self.explain(e) from e
         return result["structured_response"]
 
@@ -113,4 +118,6 @@ class Agents:
             return SetupError("The OpenAI account is out of credit")
         if _used_up(error):
             return QuotaError("Today's free Gemini requests are used up. Google renews them at midnight Pacific time")
+        if isinstance(error, ModelError) and error.is_retryable:
+            return QuotaError(f"{name} is overloaded right now", BUSY_MINUTES)
         return RuntimeError(f"{name} is not answering: {' '.join(str(error).split())[:200]}")

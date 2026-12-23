@@ -15,7 +15,7 @@ interface Props {
   prompts: Prompts
 }
 
-/** The pipeline as a colour script: each step lights up in its own colour as the story gets there. */
+/** The pipeline as a colour script: each step lights up in its own colour as the reel gets there. */
 export function Crew({ tone, crew, clock, underway, selected, onSelect, prompts }: Props) {
   function select(id: string) {
     onSelect(id)
@@ -29,7 +29,7 @@ export function Crew({ tone, crew, clock, underway, selected, onSelect, prompts 
   }
 
   return (
-    <section aria-label="Crew, in the order they work">
+    <section aria-label="Crew">
       <div className="field" data-tone={tone}>
         <div className="wrap crew-keys">
           <p>AI agents. Select one to edit its prompt.</p>

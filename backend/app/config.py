@@ -8,7 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_ignore_empty=True, extra="ignore")
 
-    demo: bool = False  # fake LLM, images, voices and uploads; no keys needed
+    demo: bool = False  # canned agents and voice, no upload; no keys needed
     data_dir: Path = Path("/data")
 
     timezone: str = "Asia/Kolkata"
@@ -17,35 +17,29 @@ class Settings(BaseSettings):
     max_attempts: int = 3
 
     openai_api_key: str = ""
-    openai_model: str = "gpt-6.2-sol"  # writer, critic, director
-    openai_fast_model: str = "gpt-5.4-mini"  # analyst, scout, publisher
-    gemini_api_key: str = ""  # used for the scripts when there is no OpenAI key; the free tier is enough
-    gemini_models: str = "gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash"  # writer, critic, director; the next one takes over at the daily limit
-    gemini_fast_models: str = "gemini-3.5-flash-lite,gemini-3.1-flash-lite"  # analyst, scout, publisher
+    openai_model: str = "gpt-6.2-sol"  # scout, writer, critic, director
+    openai_fast_model: str = "gpt-5.4-mini"  # analyst, publisher
+    gemini_api_key: str = ""  # reads the scripts aloud, and writes them when there is no OpenAI key; the free tier is enough
+    gemini_models: str = "gemini-helium,gemini-4-hydrogen,gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash"  # scout, writer, critic, director; the next one takes over
+    gemini_fast_models: str = "gemini-3.5-flash-lite,gemini-3.1-flash-lite"  # analyst, publisher
     writer_count: int = 3
     pass_score: float = 8.0
     max_revisions: int = 2
 
-    cloudflare_account_id: str = ""
-    cloudflare_api_token: str = ""
-    cf_anchor_model: str = "@cf/black-forest-labs/flux-2-klein-9b"
-    cf_shot_model: str = "@cf/black-forest-labs/flux-2-klein-4b"
-    image_timeout_seconds: int = 90
+    gemini_voice_models: str = "gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts"
+    gemini_voice: str = "Charon"
+    gemini_voice_style: str = "lively, curious Hindi explainer, fast and conversational"
 
-    hf_token: str = ""
-    enable_free_i2v: bool = True
-    i2v_space: str = "Lightricks/ltx-video-distilled"
-    i2v_clip_timeout_seconds: int = 90
-    i2v_total_budget_seconds: int = 240  # per part
-
+    channel_handle: str = "@SochaKabhi3D"  # written on every reel
+    scene_rounds: int = 3  # how often the director may look at the scenes and improve them
+    film_width: int = 1080
+    film_workers: int = 0  # browsers that film at the same time; 0 picks what the computer can carry
     ffmpeg_timeout_seconds: int = 900
 
     google_client_id: str = ""
     google_client_secret: str = ""
     youtube_privacy: str = "private"
-    youtube_category_id: str = "1"
-
-    rss_url: str = "https://www.animenewsnetwork.com/all/rss.xml?ann-edition=in"
+    youtube_category_id: str = "27"  # Education
 
     @property
     def tz(self) -> ZoneInfo:

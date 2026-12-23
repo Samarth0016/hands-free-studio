@@ -1,0 +1,57 @@
+{
+ "question": "Rail ki patri ke neeche nukeele patthar kyun bichhe hote hain?",
+ "wrong_guess": "The stones are just a cheap filler",
+ "answer": "Sharp stones lock together, spread the weight of the train over the ground and let the rain drain away",
+ "surprise": "A train of thousands of tons does not stand on cement. It rests on loose stones",
+ "share_with": "The friend who wants the window seat on every journey",
+ "hook_options": [
+  "Kabhi socha hai, rail ki patri ke neeche ye nukeele patthar kyun bichhe hote hain?",
+  "Hazaaron ton ki train in khule pattharon par tiki hai.",
+  "Train ki khidki se ye patthar sabne dekhe hain. Kaam kisi ko nahi pata."
+ ],
+ "hook_type": "question",
+ "title": "Patri Ke Neeche Patthar",
+ "mood": "curious",
+ "beats": [
+  {
+   "line": "कभी सोचा है, रेल की पटरी के नीचे ये नुकीले पत्थर क्यों बिछे होते हैं?",
+   "display": "Kabhi socha hai, rail ki patri ke neeche ye nukeele patthar kyun bichhe hote hain?",
+   "picture": "Low between the rails at dusk, the stones huge in front, the headlights of a train racing towards us"
+  },
+  {
+   "line": "सस्ता जुगाड़? बिल्कुल नहीं!",
+   "display": "Sasta jugaad? Bilkul nahi!",
+   "picture": "A heap of stones with a price tag. A red cross lands on it with the word nahi"
+  },
+  {
+   "line": "ट्रेन के एक पहिये पर करीब ग्यारह टन वज़न होता है. यानी दो हाथी, एक सिक्के जितनी जगह पर!",
+   "display": "Train ke ek pahiye par kareeb 11 ton wazan hota hai. Yaani do haathi, ek sikke jitni jagah par!",
+   "picture": "Close on one steel wheel on the rail while the number counts up. Then two elephants drop onto a coin"
+  },
+  {
+   "line": "पटरी ये वज़न स्लीपर को देती है, और स्लीपर, पत्थरों को.",
+   "display": "Patri ye wazan sleeper ko deti hai, aur sleeper, pattharon ko.",
+   "picture": "The track cut open. Glowing force runs from the rail into the sleeper and on into the stones, each part named as it is said"
+  },
+  {
+   "line": "अब कमाल देखो. पत्थर नुकीले हैं, इसलिए एक दूसरे में फँस जाते हैं, और वज़न चौड़ा होकर ज़मीन तक पहुँचता है.",
+   "display": "Ab kamaal dekho. Patthar nukeele hain, isliye ek doosre mein phans jaate hain, aur wazan chauda hokar zameen tak pahunchta hai.",
+   "picture": "Very close, sharp stones lock into each other. Then the force fans out through them and reaches the soil wide and soft"
+  },
+  {
+   "line": "गोल पत्थर होते, तो ट्रेन के नीचे से फिसल जाते.",
+   "display": "Gol patthar hote, toh train ke neeche se phisal jaate.",
+   "picture": "The same sleeper on round balls. They roll away to both sides and the sleeper drops and tilts"
+  },
+  {
+   "line": "और बारिश? पानी पत्थरों के बीच से निकल जाता है. सिर्फ़ मिट्टी होती, तो कीचड़ बनता, और पटरी धँस जाती.",
+   "display": "Aur baarish? Paani pattharon ke beech se nikal jaata hai. Sirf mitti hoti, toh keechad banta, aur patri dhans jaati.",
+   "picture": "Rain. Blue water runs down between the stones and away. Then the same track on bare soil sinks into the mud"
+  },
+  {
+   "line": "यानी हज़ारों टन की ट्रेन, सीमेंट पर नहीं, खुले पत्थरों पर टिकी है! ये उसे भेजो, जिसे हर सफ़र में खिड़की वाली सीट चाहिए.",
+   "display": "Yaani hazaaron ton ki train, cement par nahi, khule pattharon par tiki hai! Ye use bhejo, jise har safar mein khidki wali seat chahiye.",
+   "picture": "The whole train thunders past on its stones. At the end a coach window with somebody looking out"
+  }
+ ]
+}

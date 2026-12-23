@@ -42,8 +42,8 @@ export interface Run {
   attempt: number
   max_attempts: number
   next_attempt_at: string | null
-  series_title: string
-  core_message: string
+  title: string
+  question: string
   error: string
   started_at: string
   finished_at: string | null

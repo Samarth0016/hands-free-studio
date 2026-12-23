@@ -13,7 +13,7 @@ from googleapiclient.http import MediaFileUpload
 from .config import Settings
 from .db import DB, now_iso
 from .errors import QuotaError, SetupError
-from .schemas import PartSpec
+from .schemas import Reel
 
 log = logging.getLogger(__name__)
 SIGN_IN = "docker compose run --rm --service-ports signin"
@@ -62,7 +62,18 @@ class YouTube:
         return build(name, version, credentials=credentials, cache_discovery=False)
 
     @guarded
-    def upload(self, db: DB, spec: PartSpec) -> None:
+    def handle(self) -> str:
+        """The channel's handle, as it is written on the reels. YouTube only knows it in small letters, so the setting says how it is
+        spelled. When the channel has another handle than the setting, the channel is right."""
+        wanted = self.settings.channel_handle
+        if self.settings.demo:
+            return wanted
+        found = self._service("youtube", "v3").channels().list(part="snippet", mine=True).execute().get("items", [])
+        real = found[0]["snippet"].get("customUrl", "") if found else ""
+        return real if real and real.lower() != wanted.lower() else wanted
+
+    @guarded
+    def upload(self, db: DB, spec: Reel) -> None:
         def save(**fields) -> None:
             db.update("videos", "part_key", spec.part_key, **fields)
 
@@ -79,9 +90,8 @@ class YouTube:
         privacy = self.settings.youtube_privacy
         youtube_id = found or self._insert(youtube, spec, json.loads(row["result"])["video_path"])
         save(youtube_id=youtube_id, status=f"Uploaded ({privacy.title()})")
-        db.event("uploader", f"Part {spec.part_number} is on YouTube as {privacy}")
 
-    def _insert(self, youtube, spec: PartSpec, video: str) -> str:
+    def _insert(self, youtube, spec: Reel, video: str) -> str:
         request = youtube.videos().insert(
             part="snippet,status", notifySubscribers=False,
             body={

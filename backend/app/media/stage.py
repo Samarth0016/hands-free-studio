@@ -38,7 +38,9 @@ FLAGS = (
     "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows",
 )
 # The scene code gets the toolbox handed in. It never needs any of these.
-FORBIDDEN = re.compile(r"\b(import|fetch|XMLHttpRequest|WebSocket|eval|Function|document|window|globalThis|self|location|navigator|localStorage|setTimeout|setInterval|requestAnimationFrame)\b(?!\s*:)")
+FORBIDDEN = re.compile(
+    r"\b(import|fetch|XMLHttpRequest|WebSocket|eval|Function|document|window|globalThis|self|location|navigator|localStorage|"
+    r"setTimeout|setInterval|requestAnimationFrame)\b(?!\s*:)")
 
 
 @dataclass
@@ -68,11 +70,6 @@ class Piece:
     last: int
 
 
-def example() -> list[str]:
-    """The scenes of the railway reel, one for each beat of its script."""
-    return [(HERE / "example" / f"{n}.js").read_text(encoding="utf-8").strip() for n in range(1, 9)]
-
-
 def _named(text: str) -> str:
     """'car({ color }) 4.2 m long' as a line of the list, with the call set apart from what is said about it."""
     depth = 0
@@ -83,14 +80,14 @@ def _named(text: str) -> str:
     return f"- `P.{text}`"
 
 
-def guide(script: list[str]) -> str:
-    """How to write a scene. The lists come from the toolbox itself, so they are never out of date. script is the text of the example."""
+def guide(example: list[tuple[str, str]]) -> str:
+    """How to write a scene, with an example of spoken lines and their scenes. The lists come from the toolbox itself, so they are never out of date."""
     things = [_named(t) for t in re.findall(r"/\*\* (.+?) \*/\nexport", (HERE / "props.js").read_text(encoding="utf-8"))]
     looks = re.findall(r"(\w+): \['#", (HERE / "kit.js").read_text(encoding="utf-8").split("const LOOKS = {")[1].split("\n}")[0])
-    scenes = "\n\n".join(f"Beat {n}: “{line}”\n```js\n{code}\n```" for n, (line, code) in enumerate(zip(script, example(), strict=True), 1))
+    scenes = "\n\n".join(f"Beat {n}: “{line}”\n```js\n{code}\n```" for n, (line, code) in enumerate(example, 1))
     text = (HERE / "guide.md").read_text(encoding="utf-8")
     for name, value in (("things", "\n".join(things)), ("looks", f"`{' '.join(looks)}`"), ("sounds", f"`{' '.join(SOUNDS)}`"), ("example", scenes)):
-        text = text.replace("{{%s}}" % name, value)
+        text = text.replace("{{" + name + "}}", value)
     return text
 
 

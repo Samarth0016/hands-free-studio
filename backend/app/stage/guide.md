@@ -12,7 +12,8 @@ JavaScript function:
 - Units are metres, y is up, the ground is y = 0. Colours are texts like '#c23b2e'. Every turn is in degrees. A point is `[x, y, z]`.
 - The code runs once and sets everything up. Movement comes from the calls below, which are functions of time. There are no timers, no
   `requestAnimationFrame`, no `document`, no imports, no loading of files.
-- Captions, the channel's name and the progress bar are drawn for you, in the top fifth of the picture and at the bottom edge. Never add subtitles.
+- Captions, the channel's name and the progress bar are drawn for you, in the top fifth of the picture and at the bottom edge. Never add subtitles, and keep faces and everything
+  that matters below the top fifth.
 
 ## The picture is tall: 1080 x 1920
 
@@ -75,6 +76,7 @@ Sound
   that faces +z, `K.disc(r, m, at, turn)`, `K.sheet(w, h, m, at, turn)`, `K.capsule(r, h, m, at, turn)`.
 - `K.bar([x, y, z], [x, y, z], r, m)` between two points, `K.pipe([[x, y, z], ...], r, m)` a soft tube through points, `K.lathe([[r, y], ...], m, at)` a round body from
   its outline: bottles, bowls, domes, valves. `K.slab([[x, y], ...], depth, m, at, turn)` a flat outline with a thickness along z. `K.rock('stone')` about 1 m.
+- `K.loft([[z, y, w, h], ...], m, at, turn)` a soft body along z through oval slices, from back to front: animals, muscles, fruits, boats, drops.
 - `K.sign('TEXT', { w: 1 })` is a board with words.
 - `K.group(a, b, ...)` makes one thing of several. `K.put(thing, at, turn, scale)` places it and gives it back.
 - `K.many(shape, count, (i) => ({ at, turn, scale, color }))` makes hundreds of copies of one single shape cheaply. Its `.redo((i) => ({ ... }))` inside `b.tick` moves

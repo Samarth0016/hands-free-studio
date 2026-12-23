@@ -12,8 +12,8 @@
   --danger: light-dark(#a3202c, #ff9a94);
   --danger-field: light-dark(#a3202c, #96222d);
 
-  /* The colour script. The stories open in cold, dark blue and resolve in warm amber,
-     passing through the pale green of a dawn sky; the crew takes its colours in that order. */
+  /* The colour script, from cold, dark blue to warm amber through the pale green of a dawn sky.
+     The crew takes its colours in that order. */
   --analyst: light-dark(oklch(0.38 0.085 247), oklch(0.44 0.085 247));
   --scout: light-dark(oklch(0.435 0.085 238), oklch(0.48 0.083 238));
   --writer: light-dark(oklch(0.49 0.085 226), oklch(0.52 0.08 226));
@@ -21,8 +21,7 @@
   --director: light-dark(oklch(0.71 0.075 190), oklch(0.68 0.07 190));
   --publisher: light-dark(oklch(0.78 0.075 165), oklch(0.72 0.07 165));
   --voice: light-dark(oklch(0.84 0.09 118), oklch(0.77 0.09 116));
-  --artist: light-dark(oklch(0.87 0.12 98), oklch(0.8 0.125 95));
-  --animator: light-dark(oklch(0.84 0.145 84), oklch(0.78 0.135 84));
+  --camera: light-dark(oklch(0.86 0.13 92), oklch(0.79 0.13 90));
   --editor: light-dark(oklch(0.79 0.155 72), oklch(0.73 0.14 72));
   --uploader: light-dark(oklch(0.75 0.165 60), oklch(0.7 0.145 60));
 
@@ -38,8 +37,7 @@
 [data-tone='director'] { --tone: var(--director); --on-tone: var(--on-light); }
 [data-tone='publisher'] { --tone: var(--publisher); --on-tone: var(--on-light); }
 [data-tone='voice'] { --tone: var(--voice); --on-tone: var(--on-light); }
-[data-tone='artist'] { --tone: var(--artist); --on-tone: var(--on-light); }
-[data-tone='animator'] { --tone: var(--animator); --on-tone: var(--on-light); }
+[data-tone='camera'] { --tone: var(--camera); --on-tone: var(--on-light); }
 [data-tone='editor'] { --tone: var(--editor); --on-tone: var(--on-light); }
 [data-tone='uploader'] { --tone: var(--uploader); --on-tone: var(--on-light); }
 [data-tone='failed'] { --tone: var(--danger-field); --on-tone: var(--on-dark); }

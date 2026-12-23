@@ -76,9 +76,9 @@
 }
 
 @media (min-width: 700px) {
-  .crew { grid-template-columns: repeat(30, minmax(0, 1fr)); }
-  .agent { grid-column: span 5; }
-  .worker { grid-column: span 6; }
+  .crew { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .agent { grid-column: span 2; }
+  .worker { grid-column: span 3; }
   .worker + .worker { margin-top: 0; margin-inline-start: -4px; width: calc(100% + 4px); }
   .member > button, .worker {
     grid-template: auto auto 1fr auto / minmax(0, 1fr);
@@ -94,7 +94,7 @@
 }
 
 @media (min-width: 1240px) {
-  .crew, .crew-keys { display: grid; grid-template-columns: repeat(6, minmax(0, 1.16fr)) 14px repeat(5, minmax(0, 1fr)); }
+  .crew, .crew-keys { display: grid; grid-template-columns: repeat(6, minmax(0, 1.16fr)) 14px repeat(4, minmax(0, 1fr)); }
   .crew-keys > :first-child { grid-column: 1 / span 6; }
   .crew-keys > :last-child { grid-column: 8 / -1; }
   .crew { gap: 0; padding-top: 0; }

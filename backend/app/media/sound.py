@@ -139,7 +139,9 @@ def machine(n, rng):
 
 def electric(n, rng):
     t = _time(n)
-    return _edges(0.5 * np.tanh(3 * np.sin(2 * np.pi * 100 * t)) * (0.6 + 0.4 * np.abs(_noise(n, rng, 2, 30))) + 0.35 * _noise(n, rng, 2500, 9000) * (rng.random(n // 480 + 1).repeat(480)[:n] > 0.7), 0.02, 0.08)
+    hum = 0.5 * np.tanh(3 * np.sin(2 * np.pi * 100 * t)) * (0.6 + 0.4 * np.abs(_noise(n, rng, 2, 30)))
+    crackle = 0.35 * _noise(n, rng, 2500, 9000) * (rng.random(n // 480 + 1).repeat(480)[:n] > 0.7)
+    return _edges(hum + crackle, 0.02, 0.08)
 
 
 def fire(n, rng):

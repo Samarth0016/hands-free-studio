@@ -12,6 +12,7 @@ from pathlib import Path
 import httpx
 import numpy as np
 
+from .. import example
 from ..config import Settings
 from . import align, files, piper_voice
 from .ffmpeg import MediaError
@@ -38,6 +39,8 @@ class Narration:
 
 def narrate(lines: list[str], folder: Path, settings: Settings, emit: Emit, client: httpx.Client | None = None,
             sleep: Callable[[float], None] = time.sleep) -> Narration:
+    if settings.demo:
+        return Narration(example.VOICE, example.SECONDS, example.WORDS, "a recorded voice")
     path, times = folder / "voice.wav", folder / "voice.json"
     key = files.key_of(lines, settings.gemini_voice_models, settings.gemini_voice, settings.gemini_voice_style, bool(settings.gemini_api_key))
     if files.is_current(path, key) and times.exists():
@@ -51,12 +54,13 @@ def narrate(lines: list[str], folder: Path, settings: Settings, emit: Emit, clie
                     found = align.align(samples, rate, lines, settings)
                     if wrong := _wrong_line(found):
                         raise Unusable(f"it left the script in line {wrong}")
-                    return _keep(samples, rate, found, f"{settings.gemini_voice}, {model}", path, times, key)
+                    return _keep(samples, rate, found, f"{settings.gemini_voice} ({model})", path, times, key)
                 except (Unusable, httpx.HTTPError, MediaError) as error:
                     emit("voice", "warn", f"{model} could not read the script: {error}")
     emit("voice", "working", "Reading the script with Piper")
-    samples, rate = _piper(lines, folder, settings)
-    return _keep(samples, rate, align.align(samples, rate, lines, settings), "Piper", path, times, key)
+    pause = np.zeros(int(0.22 * piper_voice.RATE))
+    samples = np.concatenate([piece for line in lines for piece in (piper_voice.tell(line, settings), pause)])
+    return _keep(samples, piper_voice.RATE, align.align(samples, piper_voice.RATE, lines, settings), "Piper", path, times, key)
 
 
 def _wrong_line(found: align.Alignment) -> int:
@@ -103,19 +107,6 @@ def _sound_in(answer: object) -> tuple[np.ndarray, int]:
         elif isinstance(item, list):
             found += item
     raise Unusable("the answer had no sound in it")
-
-
-def _piper(lines: list[str], folder: Path, settings: Settings) -> tuple[np.ndarray, int]:
-    """Line by line, with a feeling that fits how the line ends."""
-    pieces, temp = [], folder / "line.wav"
-    folder.mkdir(parents=True, exist_ok=True)
-    for line in lines:
-        feeling = {"?": "mystery", "!": "excited"}.get(line.strip()[-1], "hopeful")
-        piper_voice.speak(line, piper_voice.Speaker(piper_voice.SPEAKERS[0]), piper_voice.FEELINGS[feeling], temp, settings)
-        with wave.open(str(temp)) as sound:
-            pieces += [np.frombuffer(sound.readframes(sound.getnframes()), np.int16) / 32768, np.zeros(int(0.22 * piper_voice.RATE))]
-    temp.unlink(missing_ok=True)
-    return np.concatenate(pieces), piper_voice.RATE
 
 
 def _keep(samples: np.ndarray, rate: int, found: align.Alignment, speaker: str, path: Path, times: Path, key: str) -> Narration:

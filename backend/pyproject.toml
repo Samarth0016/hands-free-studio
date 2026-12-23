@@ -7,3 +7,6 @@ line-length = 200
 
 [tool.ruff.lint]
 select = ["E", "F", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+"app/crew.py" = ["E501"]  # prose

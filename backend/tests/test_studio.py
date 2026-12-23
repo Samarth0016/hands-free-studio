@@ -1,17 +1,19 @@
-"""The studio against stand-ins for the AI models, the renderer and YouTube."""
+"""The studio against stand-ins for the AI models, the voice, the camera and YouTube."""
 import asyncio
 import json
 import sqlite3
 from datetime import datetime, timedelta
 
 import pytest
-from app import library, prompts, scheduler, swarm, view
+from app import example, library, prompts, scheduler, swarm, view
 from app.agents import BadOutput
 from app.config import Settings
 from app.db import DB
 from app.demo import fake_answer
 from app.errors import QuotaError, SetupError
-from app.schemas import RenderResult, Review, Scouting, ShotList, Story, Verdict
+from app.media.stage import Check, Still
+from app.media.voice import Narration
+from app.schemas import Mistake, Review, Scene, Scenes, Scouting, Script, Verdict
 from app.youtube import YouTube
 
 
@@ -31,7 +33,7 @@ class FakeYouTube(YouTube):
 
     def __init__(self, settings):
         super().__init__(settings)
-        self.channel, self.fail_insert = {}, None
+        self.channel, self.fail_insert, self.custom_url = {}, None, "@sochakabhi3d"
 
     def _service(self, name, version):
         fake = self
@@ -60,6 +62,8 @@ class FakeYouTube(YouTube):
             def list(self, part, id=None, **_):
                 if part == "contentDetails":
                     return FakeCall({"items": [{"contentDetails": {"relatedPlaylists": {"uploads": "U"}}}]})
+                if part == "snippet" and "mine" in _:
+                    return FakeCall({"items": [{"snippet": {"title": "SochaKabhi", "customUrl": fake.custom_url}}]})
                 if part == "snippet":
                     return FakeCall({"items": [
                         {"snippet": {"title": b["snippet"]["title"], "resourceId": {"videoId": i}}} for i, b in fake.channel.items()]})
@@ -72,8 +76,7 @@ class FakeAgents:
         self.calls, self.fail = [], {}
 
     async def ask(self, system, task, shape, check=None, fast=False):
-        self.calls.append((shape, system))
-        self.last_task = task
+        self.calls.append((shape, system, task))
         if shape in self.fail:
             raise self.fail.pop(shape)
         answer = fake_answer(shape, task)
@@ -84,25 +87,34 @@ class FakeAgents:
 
 @pytest.fixture
 def studio(tmp_path, monkeypatch):
-    settings = Settings(
-        _env_file=None, data_dir=tmp_path, production_time="00:00", analytics_time="00:00", openai_api_key="x", cloudflare_account_id="x",
-        cloudflare_api_token="x", google_client_id="x", google_client_secret="x")
+    settings = Settings(_env_file=None, data_dir=tmp_path, production_time="00:00", analytics_time="00:00", gemini_api_key="x",
+                        google_client_id="x", google_client_secret="x")
     settings.google_token_path.write_text("{}")
-    rendered = []
-
-    def render(part, folder, _settings, emit):
-        rendered.append(part.part_key)
-        folder.mkdir(parents=True, exist_ok=True)
-        for name in (part.filename, part.filename.replace("mp4", "jpg")):
-            (folder / name).write_bytes(b"x")
-        emit("editor", "done", "Finished")
-        return RenderResult(video_path=str(folder / part.filename), poster_path=str(folder / part.filename.replace("mp4", "jpg")),
-                            duration=30, visual_source="flux-2")
-
-    monkeypatch.setattr(swarm, "render_part", render)
-    monkeypatch.setattr(swarm.trends, "headlines", lambda _: "1. Some headline")
     s = scheduler.Scheduler(DB(tmp_path / "t.db"), settings)
-    s.agents, s.youtube, s.rendered = FakeAgents(), FakeYouTube(settings), rendered
+    s.agents, s.youtube, s.filmed, s.bad = FakeAgents(), FakeYouTube(settings), [], {}
+
+    def film(timeline, scenes, folder, _settings, progress):
+        s.filmed.append((timeline, scenes))
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "film_0_0.mp4").write_bytes(b"x")
+        progress(1, 2)
+        return [folder / "film_0_0.mp4"]
+
+    def finish(timeline, clips, sounds, voice, mood, folder, video, poster, _settings):
+        assert len(sounds) == len(timeline["beats"]) and mood == "curious"
+        video.write_bytes(b"x")
+        poster.write_bytes(b"x")
+        return timeline["duration"]
+
+    def check(timeline, scenes, beats):
+        """s.bad says which codes don't run."""
+        return {b: Check(b, error=s.bad.get(scenes[b], ""), stills=[Still(0.5, b"x", [], 0.4)], sounds=[{"name": "thud", "at": 0}]) for b in beats}
+
+    monkeypatch.setattr(swarm.voice, "narrate", lambda *_: Narration(example.VOICE, example.SECONDS, example.WORDS, "Charon"))
+    monkeypatch.setattr(swarm.stage, "check", check)
+    monkeypatch.setattr(swarm.stage, "film", film)
+    monkeypatch.setattr(swarm.reel, "finish", finish)
+    monkeypatch.setattr(swarm.sources, "look_up", lambda words, about: [{"title": "Track ballast", "url": "u", "text": "Ballast holds the track in place."}])
     return s
 
 
@@ -122,10 +134,17 @@ def videos(studio):
 def test_full_day(studio):
     run = tick(studio)
     assert run["status"] == "done" and run["attempt"] == 1
-    assert [(r["youtube_id"], r["status"]) for r in videos(studio)] == [("y0", "Uploaded (Private)"), ("y1", "Uploaded (Private)")]
-    assert {b["status"]["privacyStatus"] for b in studio.youtube.channel.values()} == {"private"}
+    assert [(r["youtube_id"], r["status"]) for r in videos(studio)] == [("y0", "Uploaded (Private)")]
+    sent = studio.youtube.channel["y0"]
+    assert sent["status"]["privacyStatus"] == "private" and "Source: Track ballast (Wikipedia)" in sent["snippet"]["description"]
+    timeline, scenes = studio.filmed[0]
+    assert timeline["handle"] == "@SochaKabhi3D" and scenes == dict(enumerate(example.SCENES))
+    assert "Ballast holds the track" in next(task for shape, _, task in studio.agents.calls if shape is Script)
     tick(studio)  # nothing happens twice on one day
-    assert len(studio.rendered) == 2 and len(studio.youtube.channel) == 2
+    assert len(studio.filmed) == 1 and len(studio.youtube.channel) == 1
+    page = view.state(studio.db, studio.settings)
+    assert page["run"]["question"] == example.SCRIPT.question and [c["score"] for c in page["run"]["candidates"]] == [8.7, 6.8, 7.1]
+    assert page["videos"][0]["date"] == run["date"] and page["videos"][0]["file_url"]
 
 
 def test_numbers_reach_the_database_and_the_analyst(studio):
@@ -134,29 +153,31 @@ def test_numbers_reach_the_database_and_the_analyst(studio):
     tick(studio)
     row = videos(studio)[0]
     assert [row[k] for k in ("views", "likes", "comments", "watched", "shares", "followers")] == [120, 9, 0, 71.5, 6, 2] and row["checked_at"]
-    assert "120 views, 9 likes, 0 comments, 71.5 average percent watched, 6 shares" in studio.agents.last_task
-    assert "hook (mid_crisis)" in studio.agents.last_task and "Try next" in studio.db.get("lessons")
+    told = studio.agents.calls[-1][2]
+    assert "120 views, 9 likes, 0 comments, 71.5 average percent watched, 6 shares" in told
+    assert "hook (question)" in told and "surprise: A train of" in told and "Try next" in studio.db.get("lessons")
     assert view.state(studio.db, studio.settings)["videos"][0]["views"] == 120
 
 
-def test_the_scout_knows_the_earlier_videos(studio):
-    assert library.used_topics(studio.db) == "None yet" and library.best_videos(studio.db) == "No numbers yet"
+STORY = {"title": "Chitthi (Part 1/2)", "part_number": 1, "total_parts": 2, "part_label": "PART 1/2", "series_title": "Chitthi", "topic": "A letter", "core_message": "m",
+         "hook": "h", "hook_type": "mid_crisis", "emotion": "e", "share_with": "s", "dialogue": [{"line": "x"}]}
+
+
+def test_the_agents_know_the_earlier_videos(studio):
+    assert library.used_topics(studio.db) == "None yet" and library.best_videos(studio.db) == "No numbers yet" and library.last_reels(studio.db) == "None yet"
+    studio.db.run("INSERT INTO videos (part_key, run_id, spec, status, youtube_id, views, created_at) VALUES ('SER-2026-12-23_c_P1', 0, ?, 'x', 'old', 50, '2026-12-23')", json.dumps(STORY))
     tick(studio)
-    studio.db.run("UPDATE videos SET views = 50 WHERE youtube_id = 'y1'")
+    studio.db.run("UPDATE videos SET views = 70 WHERE youtube_id = 'y0'")
     studio.make_now()
     background = json.loads(tick(studio)["state"])["background"]
-    topic = json.loads(videos(studio)[0]["spec"])["topic"]
-    assert background["used_topics"] == f"1. {topic}" and background["top_performers"].endswith(f"(50 views): {topic}")
+    assert background["used_topics"] == f"1. {example.SCRIPT.question}" and "(70 views)" in background["top_performers"]
+    assert background["last_reels"].startswith("- Kabhi socha hai, rail ki patri")
+    assert "story, part 1 of 2" in library.results(studio.db)[0] and view.state(studio.db, studio.settings)["videos"][-1]["date"] == "2026-12-23"
 
 
-def test_only_the_finished_videos_are_kept(studio):
-    tick(studio)
-    series = next((studio.settings.root / "series").iterdir())
-    (series / "p1").mkdir()
-    (series / "p1" / "line_0.wav").write_bytes(b"x")
-    (series / "old.mp4.key").write_bytes(b"x")
-    studio.clean_up(studio.db.one("SELECT * FROM runs"))
-    assert sorted(p.suffix for p in series.iterdir()) == [".jpg", ".jpg", ".mp4", ".mp4"]
+def test_only_the_finished_reel_is_kept(studio):
+    run = tick(studio)
+    assert sorted(p.suffix for p in library.folder(studio.settings, run["id"]).iterdir()) == [".jpg", ".mp4"]
 
 
 def test_the_button_makes_extra_videos(studio):
@@ -166,9 +187,7 @@ def test_the_button_makes_extra_videos(studio):
         studio.make_now()
     run = tick(studio)
     assert (run["kind"], run["status"]) == ("button", "done")
-    assert len(studio.youtube.channel) == 4 and len(videos(studio)) == 4
-    studio.make_now()
-    assert tick(studio)["id"] == 3 and len(set(studio.rendered)) == 6
+    assert len(studio.youtube.channel) == 2 and len({v["part_key"] for v in videos(studio)}) == 2
 
 
 def test_the_button_does_not_replace_the_daily_video(studio):
@@ -188,7 +207,7 @@ def test_the_button_tries_a_paused_run_again(studio):
 
 
 def test_the_button_explains_missing_setup(studio):
-    studio.settings.openai_api_key = ""
+    studio.settings.gemini_api_key = ""
     with pytest.raises(scheduler.CantStart, match="Set up Gemini or OpenAI first"):
         studio.make_now()
 
@@ -211,8 +230,23 @@ def test_a_database_from_the_first_version_still_works(tmp_path):
     db.run("INSERT INTO runs (date, status, kind) VALUES ('2026-12-22', 'running', 'button')")
 
 
+def test_a_story_that_was_being_made_becomes_a_reel(studio, tmp_path):
+    db = studio.db
+    db.run("PRAGMA user_version = 0")
+    db.run("INSERT INTO prompts VALUES ('writer', 1, 'Write stories', 'now')")
+    db.run("INSERT INTO runs (date, status, attempt, state, kind) VALUES (?, 'retrying', 2, '{\"stories\": []}', 'daily')", datetime.now(studio.settings.tz).date().isoformat())
+    db.run("INSERT INTO videos (part_key, run_id, spec, status, created_at) VALUES ('SER-2026-12-23_c_P1', 1, ?, 'Rendering', '2026-12-23')", json.dumps(STORY))
+    studio.db = DB(tmp_path / "t.db")
+    assert prompts.item(studio.db, "writer")["is_default"] and studio.db.one("SELECT prompt FROM prompts WHERE agent_id = 'story writer'")
+    run = tick(studio)
+    assert (run["id"], run["attempt"], run["status"]) == (1, 1, "done")
+    assert sorted(v["status"] for v in videos(studio)) == ["Not finished", "Uploaded (Private)"]
+    prompts.save(studio.db, "writer", "Write reels")
+    assert prompts.current(DB(tmp_path / "t.db"), "writer") == (1, "Write reels")  # only once
+
+
 def test_retry_resumes_and_gives_up_after_three(studio):
-    studio.agents.fail[ShotList] = RuntimeError("boom")
+    studio.agents.fail[Scenes] = RuntimeError("boom")
     run = tick(studio)
     assert (run["status"], run["attempt"]) == ("retrying", 1) and "boom" in run["error"]
     assert tick(studio)["attempt"] == 1  # still waiting
@@ -231,7 +265,7 @@ def test_gives_up_after_three_attempts(studio):
 
 
 def test_setup_and_quota_pauses_use_no_attempt(studio):
-    studio.agents.fail[Story] = SetupError("Out of credit")
+    studio.agents.fail[Script] = SetupError("Out of credit")
     studio.settings.writer_count = 1
     run = tick(studio)
     assert (run["status"], run["attempt"]) == ("waiting", 1)
@@ -250,12 +284,11 @@ def test_upload_that_was_cut_off_is_not_sent_twice(studio):
     assert tick(studio)["status"] == "retrying"
     skip_wait(studio)
     assert tick(studio)["status"] == "done"
-    assert len(studio.youtube.channel) == 2
-    assert len(studio.rendered) == 2
+    assert len(studio.youtube.channel) == 1 and len(studio.filmed) == 1
 
 
 def test_nothing_starts_without_setup(studio):
-    studio.settings.openai_api_key = ""
+    studio.settings.gemini_api_key = ""
     assert tick(studio) is None
     assert [i["key"] for i in view.state(studio.db, studio.settings)["setup"] if not i["ok"]] == ["scripts"]
 
@@ -274,20 +307,122 @@ def test_unsafe_drafts_are_never_made(studio):
     studio.agents.ask = ask
     run = tick(studio)
     assert run["status"] == "retrying" and "rejected" in run["error"]
-    assert "stories" not in json.loads(run["state"]) and not studio.rendered
+    assert "scripts" not in json.loads(run["state"]) and not studio.filmed
+
+
+def with_mistakes(studio, count, misleads=True):
+    """The critic finds something in the facts of its first answers."""
+    original = studio.agents.ask
+
+    async def ask(system, task, shape, check=None, fast=False):
+        answer = await original(system, task, shape, check, fast)
+        if shape is Review and len([c for c in studio.agents.calls if c[0] is Review]) <= count:
+            for v in answer.verdicts:
+                v.mistakes = [Mistake(beat=3, claim="the wheel carries 11 kilos", truth="it carries 11 tons", misleads=misleads)]
+        return answer
+    studio.agents.ask = ask
+
+
+def test_a_wrong_fact_goes_back_to_the_writer(studio):
+    with_mistakes(studio, 1)
+    assert tick(studio)["status"] == "done"
+    rewrite = [task for shape, _, task in studio.agents.calls if shape is Script][-1]
+    assert "the wheel carries 11 kilos. Right is: it carries 11 tons" in rewrite and "Track ballast" in rewrite
+
+
+def test_a_loose_word_does_not_stop_a_good_script(studio):
+    with_mistakes(studio, 9, misleads=False)
+    run = tick(studio)
+    assert run["status"] == "done" and json.loads(run["state"])["dropped"] == []
+    rewrite = [task for shape, _, task in studio.agents.calls if shape is Script][-1]
+    assert "False claims, which have to go:\n- none\nLoose claims, better if they are exact:\n- Beat 3: the wheel carries 11 kilos" in rewrite
+
+
+def test_the_next_best_script_replaces_one_that_stays_wrong(studio):
+    with_mistakes(studio, 3)  # the first judgement and both rewrites of the best script
+    run = tick(studio)
+    state = json.loads(run["state"])
+    assert run["status"] == "done" and len(state["dropped"]) == 1 and state["chosen"] not in state["dropped"]
+    assert any("says something false: the wheel carries 11 kilos" in e["message"] for e in studio.db.all("SELECT message FROM events"))
+
+
+def test_a_reel_with_a_wrong_fact_is_never_made(studio):
+    with_mistakes(studio, 7)  # the first judgement, and two rewrites of each of the three scripts
+    run = tick(studio)
+    assert run["status"] == "retrying" and "rejected every script" in run["error"] and not studio.filmed
+    skip_wait(studio)
+    assert tick(studio)["status"] == "done"
+    assert [c[0] for c in studio.agents.calls].count(Scouting) == 2  # with new questions
+
+
+def directed(studio, *answers):
+    """The director's answers, one after another. Each is a dict of beats and their code."""
+    original, left = studio.agents.ask, list(answers)
+
+    async def ask(system, task, shape, check=None, fast=False):
+        if shape is not Scenes or not left:
+            return await original(system, task, shape, check, fast)
+        studio.agents.calls.append((shape, system, task))
+        answer = Scenes(scenes=[Scene(beat=b, idea="", code=code) for b, code in left.pop(0).items()])
+        check(answer)
+        return answer
+    studio.agents.ask = ask
+
+
+ALL = {n: f"code {n}" for n in range(1, 9)}
+
+
+def test_the_director_sees_the_pictures_and_repairs_a_scene(studio):
+    studio.bad = {"code 2": "ReferenceError: x is not defined", "worse": "TypeError"}
+    directed(studio, ALL, {2: "better", 3: "worse"}, {})
+    assert tick(studio)["status"] == "done"
+    assert studio.filmed[0][1] == {i: "better" if i == 1 else f"code {i + 1}" for i in range(8)}  # and the worse one is not used
+    looked = [task for shape, _, task in studio.agents.calls if shape is Scenes][1]
+    assert sum(block["type"] == "image" for block in looked) == 8 and "x is not defined" in str(looked)
+
+
+def test_a_scene_that_never_works_is_left_out(studio):
+    studio.bad = {"code 2": "broken"}
+    directed(studio, ALL, {2: "code 2"}, {2: "code 2"}, {2: "code 2"})
+    assert tick(studio)["status"] == "done"
+    timeline, scenes = studio.filmed[0]
+    assert len(timeline["beats"]) == 7 and scenes[1] == "code 3" and timeline["beats"][0]["end"] == timeline["beats"][1]["start"] > 5
+
+
+def test_too_many_broken_scenes_fail_the_attempt(studio):
+    studio.bad = dict.fromkeys(ALL.values(), "broken")
+    directed(studio, ALL, ALL, ALL, ALL)
+    run = tick(studio)
+    assert run["status"] == "retrying" and "8 of 8 scenes" in run["error"] and "takes" not in json.loads(run["state"])
+    skip_wait(studio)
+    assert tick(studio)["status"] == "done"
+
+
+def test_an_interrupted_director_goes_on_where_it_stopped(studio):
+    directed(studio, ALL)
+    studio.agents.fail[Scenes] = QuotaError("overloaded", 10)
+    assert tick(studio)["status"] == "waiting"
+    skip_wait(studio)
+    assert tick(studio)["status"] == "done" and studio.filmed[0][1][0] == "code 1"
+
+
+def test_the_handle_comes_from_the_channel(studio):
+    assert studio.youtube.handle() == "@SochaKabhi3D"  # spelled as in the settings
+    studio.youtube.custom_url = "@another"
+    assert studio.youtube.handle() == "@another"
 
 
 def test_prompt_edits_wait_for_the_next_run(studio):
-    studio.agents.fail[ShotList] = RuntimeError("boom")
+    studio.agents.fail[Scenes] = RuntimeError("boom")
     tick(studio)
     prompts.save(studio.db, "director", "New director prompt")
     skip_wait(studio)
     tick(studio)
-    assert "New director prompt" not in {system for _, system in studio.agents.calls}
+    assert "New director prompt" not in {system for _, system, _ in studio.agents.calls}
     studio.db.run("DELETE FROM runs")
     studio.db.run("DELETE FROM videos")
     tick(studio)
-    assert "New director prompt" in {system for shape, system in studio.agents.calls if shape is ShotList}
+    assert "New director prompt" in {system for shape, system, _ in studio.agents.calls if shape is Scenes}
 
 
 def test_prompt_versions(studio):
@@ -302,30 +437,41 @@ def test_prompt_versions(studio):
             prompts.save(db, "writer", bad)
 
 
-def test_story_rules():
-    good = fake_answer(Story, "Rewrite")
-    swarm.check_story(good)
-    for spoil in (
-        lambda s: s.parts.pop(),
-        lambda s: setattr(s.parts[0].dialogue[0], "line", "Only Latin"),
-        lambda s: setattr(s.parts[0].dialogue[0], "speaker", "STRANGER"),
-        lambda s: setattr(s.parts[0].dialogue[0], "line", "मेरे पास 20 रुपये हैं"),
-        lambda s: setattr(s.parts[0].dialogue[0], "voice_role", "villain"),
-        lambda s: [setattr(d, "voice_role", "hero") for p in s.parts for d in p.dialogue],
+def test_script_rules():
+    good = example.SCRIPT
+    swarm.check_script(good)
+    for spoil, text in (
+        (lambda s: s.beats.__delitem__(slice(3)), "5 beats"),
+        (lambda s: s.beats.__delitem__(slice(5, None)), "5 beats"),
+        (lambda s: setattr(s.beats[0], "line", "Only Latin"), "Devanagari"),
+        (lambda s: setattr(s.beats[2], "line", "मेरे पास 20 टन हैं"), "“2”"),
+        (lambda s: setattr(s.beats[1], "display", "सस्ता जुगाड़?"), "Latin"),
+        (lambda s: setattr(s.beats[1], "display", "Is it a cheap trick? No!"), "same words"),
+        (lambda s: s.hook_options.pop(), "three different openings"),
+        (lambda s: setattr(s.beats[7], "line", " ".join(["रेल"] * 40)), "40 words"),
     ):
-        story = good.model_copy(deep=True)
-        spoil(story)
+        script = good.model_copy(deep=True)
+        spoil(script)
+        with pytest.raises(BadOutput, match=text):
+            swarm.check_script(script)
+
+
+def test_scene_rules():
+    def scenes(*beats):
+        return Scenes(scenes=[Scene(beat=b, idea="", code="x") for b in beats])
+    swarm.check_scenes(scenes(2, 1), {1, 2}, {1, 2})
+    swarm.check_scenes(scenes(2), {2}, {1, 2, 3})
+    for found, needed in ((scenes(1), {1, 2}), (scenes(1, 1, 2), {1}), (scenes(4), set())):
         with pytest.raises(BadOutput):
-            swarm.check_story(story)
+            swarm.check_scenes(found, needed, {1, 2, 3})
 
 
 def test_one_weak_mark_pulls_the_score_down():
-    marks = {"hook": 9, "payoff": 9, "progress": 9, "heart": 9, "hindi": 9, "sharing": 4}
-    verdict = Verdict(story_index=0, **marks, safe_to_publish=True, strengths="", fixes=[])
+    marks = {"hook": 9, "clarity": 9, "surprise": 9, "pictures": 9, "hindi": 9, "sharing": 4}
+    verdict = Verdict(draft=0, mistakes=[], **marks, safe_to_publish=True, strengths="", fixes=[])
     assert verdict.score == 6.9 and swarm.weakest(verdict) == "sharing"
 
 
-def test_titles_fit_youtube():
-    title = swarm.part_title("<b>" + "Lamba naam " * 20 + "(Part 1/2)", 2)
-    assert len(title) <= 100 and title.endswith("(Part 2/2 Finale)") and "<" not in title
-    assert swarm.hashtags(["#Shorts", "Hindi Story", "#"]) == "#Shorts #HindiStory"
+def test_hashtags_and_titles_fit_youtube():
+    assert swarm.clean(" <b>Kyun?</b> ") == "bKyun?/b"
+    assert swarm.hashtags(["#Shorts", "Hindi Facts", "#"]) == "#Shorts #HindiFacts"

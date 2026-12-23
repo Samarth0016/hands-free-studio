@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Activity } from './components/Activity'
 import { Crew } from './components/Crew'
+import { Drafts } from './components/Drafts'
 import { NowPanel } from './components/NowPanel'
 import { PromptEditor } from './components/PromptEditor'
-import { Stories } from './components/Stories'
 import { TopBar } from './components/TopBar'
 import { Videos } from './components/Videos'
 import { makeClock } from './format'
@@ -62,7 +62,7 @@ export default function App() {
         )}
         <Videos videos={state.videos} clock={clock} />
         <div className="wrap two-up">
-          <Stories run={state.run} clock={clock} />
+          <Drafts run={state.run} clock={clock} />
           <Activity events={state.events} crew={state.agents} clock={clock} />
         </div>
       </main>

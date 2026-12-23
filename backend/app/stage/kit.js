@@ -147,6 +147,17 @@ export function bar(from, to, r, material, r2 = r) {
 export const pipe = (points, r, material, closed = false) => solid(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(v3), closed), Math.max(16, points.length * 12), r, 14, closed), material)
 /** A round body from its outline [[radius, height], ...]: bottles, cups, wheels, domes. soft makes the outline a flowing curve. */
 export const lathe = (outline, material, at, turn, soft = false) => { const line = outline.map(([r, y]) => new THREE.Vector2(r, y)), m = solid(new THREE.LatheGeometry(soft ? new THREE.SplineCurve(line).getPoints(outline.length * 7).map((p) => p.setX(Math.max(1e-4, p.x))) : line, 64), material, at, turn); if (m.material.side === THREE.FrontSide) { m.material = m.material.clone(); m.material.side = THREE.DoubleSide } return m }
+/** A soft body through oval slices [z, y, width, height], from back to front: animals, feet, fruits, boats. */
+export function loft(slices, material, at, turn) {
+  const line = (k, l) => new THREE.CatmullRomCurve3(slices.map((q) => new THREE.Vector3(q[k], q[l], 0)), false, 'centripetal'), way = line(0, 1), size = line(2, 3), n = 28, rows = slices.length * 6, p = [], uv = [], faces = []
+  for (let i = 0; i <= rows; i++) {
+    const c = way.getPoint(i / rows), s = size.getPoint(i / rows), end = i === 0 || i === rows ? 0.001 : 1
+    for (let j = 0; j <= n; j++) { const a = j / n * 2 * Math.PI; p.push(Math.sin(a) * Math.max(0, s.x) / 2 * end, c.y + Math.cos(a) * Math.max(0, s.y) / 2 * end, c.x); uv.push(j / n * 2, i / rows * 2); if (i < rows && j < n) { const q = i * (n + 1) + j; faces.push(q, q + n + 1, q + 1, q + 1, q + n + 1, q + n + 2) } }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(faces); g.computeVertexNormals()
+  const m = g.attributes.normal, q = new THREE.Vector3(), r = new THREE.Vector3(); for (let i = 0; i <= rows; i++) { const a = i * (n + 1), b = a + n; q.fromBufferAttribute(m, a).add(r.fromBufferAttribute(m, b)).normalize(); m.setXYZ(a, ...q); m.setXYZ(b, ...q) } // no seam along the back
+  return solid(g, material, at, turn)
+}
 /** A flat outline [[x, y], ...] with a thickness along z. */
 export function slab(outline, depth, material, at, turn, bevel = 0) {
   const g = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map((p) => new THREE.Vector2(...p))), { depth: Math.max(1e-4, depth - 2 * bevel), bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 16 })

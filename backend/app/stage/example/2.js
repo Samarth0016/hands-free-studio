@@ -1,0 +1,7 @@
+b.world({ sky: 'dusk', ground: 'grass', far: 'trees' })
+b.add(P.track(90))
+const train = b.add(P.train(4)); train.position.set(0, 0.57, -30)
+b.move(train, { to: [0, 0.57, 28], ease: 'linear' })
+b.camera({ on: [[-1.7, 0, 0], [1.7, 4.2, 3]], side: 36, up: 3, fill: 1.5, turn: 8, fov: 56, shake: 0.6 })
+b.sound('train', 0, { seconds: b.len }); b.sound('horn', 0.1)
+b.stamp('cross', { from: b.when('nahi'), spot: 'bottom' })

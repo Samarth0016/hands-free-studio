@@ -1,0 +1,307 @@
+"""Films the reel. A headless Chromium draws every scene in 3D, and this module gives it the script and takes the pictures.
+
+The scenes are code written by an agent, so the browser is kept in a box: it has no network, and its page may only talk to the small
+server below, which hands out the toolbox and nothing else.
+"""
+import base64
+import contextlib
+import json
+import os
+import queue
+import re
+import shutil
+import signal
+import subprocess
+import tempfile
+import threading
+import time
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from ..config import Settings
+from . import files
+from .ffmpeg import MediaError
+from .sound import SOUNDS
+
+HERE = Path(__file__).parent.parent / "stage"
+FPS = 30
+KINDS = {".js": "text/javascript", ".html": "text/html; charset=utf-8", ".ttf": "font/ttf"}
+RULES = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'; connect-src 'self'; img-src 'self' data: blob:"
+FLAGS = (
+    "--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-background-networking",
+    "--disable-component-update", "--disable-sync", "--mute-audio", "--hide-scrollbars", "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
+    "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
+    # The page is never on a screen, and must not be slowed down for that.
+    "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows",
+)
+# The scene code gets the toolbox handed in. It never needs any of these.
+FORBIDDEN = re.compile(r"\b(import|fetch|XMLHttpRequest|WebSocket|eval|Function|document|window|globalThis|self|location|navigator|localStorage|setTimeout|setInterval|requestAnimationFrame)\b(?!\s*:)")
+
+
+@dataclass
+class Still:
+    seconds: float
+    image: bytes
+    notes: list[str]
+    light: float
+
+
+@dataclass
+class Check:
+    """What one beat looks like, or why it can't be shown."""
+    beat: int
+    error: str = ""
+    line: int = 0
+    notes: list[str] = field(default_factory=list)
+    stills: list[Still] = field(default_factory=list)
+    sounds: list[dict] = field(default_factory=list)
+    ms: int = 0  # to draw one frame at the size of the check
+
+
+@dataclass(frozen=True)
+class Piece:
+    beat: int
+    first: int  # frames of the whole reel
+    last: int
+
+
+def example() -> list[str]:
+    """The scenes of the railway reel, one for each beat of its script."""
+    return [(HERE / "example" / f"{n}.js").read_text(encoding="utf-8").strip() for n in range(1, 9)]
+
+
+def _named(text: str) -> str:
+    """'car({ color }) 4.2 m long' as a line of the list, with the call set apart from what is said about it."""
+    depth = 0
+    for i, letter in enumerate(text):
+        depth += (letter == "(") - (letter == ")")
+        if letter == ")" and not depth:
+            return f"- `P.{text[:i + 1]}`{text[i + 1:]}"
+    return f"- `P.{text}`"
+
+
+def guide(script: list[str]) -> str:
+    """How to write a scene. The lists come from the toolbox itself, so they are never out of date. script is the text of the example."""
+    things = [_named(t) for t in re.findall(r"/\*\* (.+?) \*/\nexport", (HERE / "props.js").read_text(encoding="utf-8"))]
+    looks = re.findall(r"(\w+): \['#", (HERE / "kit.js").read_text(encoding="utf-8").split("const LOOKS = {")[1].split("\n}")[0])
+    scenes = "\n\n".join(f"Beat {n}: “{line}”\n```js\n{code}\n```" for n, (line, code) in enumerate(zip(script, example(), strict=True), 1))
+    text = (HERE / "guide.md").read_text(encoding="utf-8")
+    for name, value in (("things", "\n".join(things)), ("looks", f"`{' '.join(looks)}`"), ("sounds", f"`{' '.join(SOUNDS)}`"), ("example", scenes)):
+        text = text.replace("{{%s}}" % name, value)
+    return text
+
+
+def wrap(code: str) -> str:
+    # The code starts on line 1, so an error names the line the agent wrote.
+    return "export default function (b, K, P, THREE) { " + code + "\n}\n"
+
+
+def forbidden(code: str) -> str:
+    """The first word in the code that has no place in a scene, comments and texts left out."""
+    bare = re.sub(r"//[^\n]*|/\*.*?\*/|'(?:\\.|[^'\\\n])*'|\"(?:\\.|[^\"\\\n])*\"", "", code, flags=re.S)
+    found = FORBIDDEN.search(bare)
+    return found[1] if found else ""
+
+
+class _Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    server: "_Server"
+
+    def log_message(self, *_: object) -> None:
+        pass
+
+    def _answer(self, status: int, body: bytes = b"", kind: str = "text/plain") -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Security-Policy", RULES)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self) -> None:
+        name = self.path.split("?")[0].lstrip("/")
+        beat = re.fullmatch(r"beats/(\d+)\.js", name)
+        if name == "reel.json":
+            return self._answer(200, self.server.reel, "application/json")
+        if beat and int(beat[1]) in self.server.scenes:
+            return self._answer(200, wrap(self.server.scenes[int(beat[1])]).encode(), KINDS[".js"])
+        path = (HERE / name).resolve()
+        if path.is_relative_to(HERE) and path.is_file() and path.suffix in KINDS:
+            return self._answer(200, path.read_bytes(), KINDS[path.suffix])
+        self._answer(404)
+
+    def do_POST(self) -> None:
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        self.server.inbox.put((self.path.lstrip("/"), body))
+        self._answer(204)
+
+
+class _Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, reel: dict, scenes: dict[int, str]):
+        super().__init__(("127.0.0.1", 0), _Handler)
+        self.reel, self.scenes = json.dumps(reel, ensure_ascii=False).encode(), scenes
+        self.inbox: queue.Queue[tuple[str, bytes]] = queue.Queue(maxsize=8)  # when it is full the page waits
+
+    def handle_error(self, *_: object) -> None:  # the browser is closed in the middle of a request
+        pass
+
+
+def browser() -> str:
+    for name in ("chromium", "google-chrome", "chromium-browser", "chrome"):
+        if path := shutil.which(name):
+            return path
+    raise MediaError("Chromium is not installed")
+
+
+@contextlib.contextmanager
+def _page(reel: dict, scenes: dict[int, str], query: str, patience: float) -> Iterator[Iterator[tuple[str, bytes]]]:
+    """Open the stage and yield what it sends, until it is done. patience is the longest silence in seconds."""
+    server = _Server(reel, scenes)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    home = tempfile.mkdtemp(prefix="stage-")
+    url = f"http://127.0.0.1:{server.server_address[1]}/page.html?{query}"
+    process = subprocess.Popen([browser(), *FLAGS, f"--user-data-dir={home}", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                               stdin=subprocess.DEVNULL, start_new_session=True, env={**os.environ, "HOME": home})
+
+    def messages() -> Iterator[tuple[str, bytes]]:
+        heard = time.monotonic()
+        while True:
+            try:
+                kind, body = server.inbox.get(timeout=1)
+            except queue.Empty:
+                if process.poll() is not None:
+                    raise MediaError(f"The 3D browser stopped with code {process.returncode}") from None
+                if time.monotonic() - heard > patience:
+                    raise MediaError(f"The 3D browser said nothing for {patience:.0f} seconds") from None
+                continue
+            heard = time.monotonic()
+            if kind == "done":
+                return
+            if kind == "broken":
+                raise MediaError(f"The 3D scene broke: {json.loads(body)['error'][:300]}")
+            yield kind, body
+
+    try:
+        yield messages()
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+        server.shutdown()
+        server.server_close()
+        shutil.rmtree(home, ignore_errors=True)
+
+
+def check(reel: dict, scenes: dict[int, str], beats: list[int], width: int = 405, patience: float = 90) -> dict[int, Check]:
+    """Build the given beats and take a few stills of each, in as many browsers as the computer can run."""
+    found: dict[int, Check] = {}
+    for beat in beats:
+        if word := forbidden(scenes[beat]):
+            found[beat] = Check(beat, error=f"`{word}` is not allowed in a scene. Use only b, K, P and THREE")
+    left = [b for b in beats if b not in found]
+    lanes = [lane for i in range(workers()) if (lane := left[i::workers()])]
+    with ThreadPoolExecutor(max(1, len(lanes))) as pool:
+        for some in pool.map(lambda lane: _check(reel, scenes, lane, width, patience), lanes):
+            found |= some
+    return found
+
+
+def _check(reel: dict, scenes: dict[int, str], beats: list[int], width: int, patience: float) -> dict[int, Check]:
+    """One browser. A beat that hangs it is reported, and a new browser goes on with the others."""
+    found: dict[int, Check] = {}
+    while left := [b for b in beats if b not in found]:
+        current = left[0]
+        try:
+            with _page(reel, scenes, f"mode=check&width={width}&beats={','.join(map(str, left))}", patience) as messages:
+                for kind, body in messages:
+                    data = json.loads(body)
+                    current = data["beat"]
+                    if kind != "found":
+                        continue
+                    found[current] = Check(
+                        current, data.get("error", ""), data.get("line", 0), data["notes"],
+                        [Still(s["t"], base64.b64decode(s["image"]), s["notes"], s["light"]) for s in data["stills"]], data["sounds"], data.get("ms", 0))
+            if left[0] not in found:
+                raise MediaError("The 3D browser showed nothing")
+        except MediaError as error:
+            if current in found:
+                raise
+            found[current] = Check(current, error=f"{error}. The scene is probably far too heavy, or it never ends")
+    return found
+
+
+def workers() -> int:
+    """How many browsers this computer can run next to each other. Each one draws on one core and needs about a gigabyte."""
+    free = 4.0
+    with contextlib.suppress(OSError, IndexError, ValueError):
+        free = int(re.search(r"MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text())[1]) / 1e6
+    return max(1, min(os.cpu_count() or 1, int(free / 1.1), 8))
+
+
+def _film(reel: dict, scenes: dict[int, str], piece: Piece, width: int, target: Path, settings: Settings) -> None:
+    """Every frame of one piece of a beat, as a silent video."""
+    args = [
+        "ffmpeg", "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-f", "image2pipe", "-c:v", "mjpeg", "-framerate", str(FPS), "-i", "-",
+        "-vf", "scale=1080:1920:flags=lanczos:out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "17",
+        "-threads", "2", "-g", str(FPS), "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-video_track_timescale", "15360", str(target),
+    ]
+    encoder = subprocess.Popen(args, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+    frames, wanted = 0, piece.last - piece.first
+    try:
+        with _page(reel, scenes, f"mode=film&width={width}&beats={piece.beat}&from={piece.first}&to={piece.last}", 180) as messages:
+            for kind, body in messages:
+                if kind == "frame":
+                    encoder.stdin.write(body)
+                    frames += 1
+        _, errors = encoder.communicate(timeout=settings.ffmpeg_timeout_seconds)
+    except BrokenPipeError as error:
+        raise MediaError(f"ffmpeg stopped: {encoder.stderr.read().decode()[-300:]}") from error
+    finally:
+        if encoder.poll() is None:
+            encoder.kill()
+            encoder.wait()
+    if encoder.returncode or frames != wanted:
+        raise MediaError(f"Filming scene {piece.beat + 1} gave {frames} of {wanted} frames. {errors.decode()[-300:]}")
+
+
+def pieces(reel: dict) -> list[Piece]:
+    """Long scenes are filmed in several pieces, so that every core stays busy until the end."""
+    found = []
+    for beat, times in enumerate(reel["beats"]):
+        first, last = (round(times[k] * FPS) for k in ("start", "end"))
+        count = max(1, round((last - first) / 80))
+        edges = [first + (last - first) * i // count for i in range(count + 1)]
+        found += [Piece(beat, a, b) for a, b in zip(edges, edges[1:], strict=False)]
+    return found
+
+
+def film(reel: dict, scenes: dict[int, str], folder: Path, settings: Settings, progress: Callable[[int, int], None]) -> list[Path]:
+    """Film the whole reel. Gives silent videos that only have to be joined. Pieces of an earlier try are used again."""
+    todo, clips, keys = pieces(reel), [], []
+    for piece in todo:
+        clips.append(folder / f"film_{piece.beat}_{piece.first}.mp4")
+        keys.append(files.key_of(reel, scenes[piece.beat], piece.first, piece.last, settings.film_width))
+    left = [i for i in range(len(todo)) if not files.is_current(clips[i], keys[i])]
+    done = len(todo) - len(left)
+    progress(done, len(todo))
+
+    def one(i: int) -> None:
+        with files.replacing(clips[i], keys[i]) as temp:
+            _film(reel, scenes, todo[i], settings.film_width, temp, settings)
+
+    with ThreadPoolExecutor(settings.film_workers or workers()) as pool:
+        jobs = [pool.submit(one, i) for i in left]
+        try:
+            for job in as_completed(jobs):
+                job.result()
+                done += 1
+                progress(done, len(todo))
+        except BaseException:
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
+    return clips

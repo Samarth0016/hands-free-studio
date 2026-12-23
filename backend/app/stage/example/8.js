@@ -1,0 +1,5 @@
+b.world({ sky: 'dusk', ground: 'grass', far: 'hills' })
+b.add(P.track(90)); const train = b.add(P.train(3)), closer = b.when('Ye'); train.position.set(0, 0.57, -30); b.move(train, { to: [0, 0.57, 14], ease: 'linear' })
+b.camera({ on: train.children[0], until: closer, side: 28, up: 3, fill: 1.5, follow: true, fov: 50 })
+b.camera({ on: train.children[1], from: closer, side: 80, up: 4, fill: 3.4, follow: true, turn: 8, push: 1.3, fov: 40 })
+b.sound('train', 0, { seconds: b.len }); b.wind({ to: [0, 0, -1] })

@@ -3,7 +3,7 @@ ARG REGISTRY=docker.io/library
 FROM ${REGISTRY}/python:3.12-slim-trixie
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg fontconfig fonts-noto-core \
+    && apt-get install -y --no-install-recommends chromium ffmpeg fontconfig fonts-noto-core \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /srv

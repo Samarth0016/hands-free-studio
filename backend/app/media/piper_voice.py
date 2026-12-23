@@ -106,7 +106,7 @@ def _download(client: httpx.Client, url: str, target: Path) -> None:
 def _model(path: Path) -> Any:
     from piper_tts import PiperVoice
 
-    return PiperVoice.load(path)
+    return PiperVoice.load(path, include_alignments=True)
 
 
 # --- one line ---
@@ -144,6 +144,38 @@ def _read(text: str, speaker: Speaker, feeling: Feeling, settings: Settings) -> 
         length = int(len(samples) / speaker.size)
         samples = np.fft.irfft(np.fft.rfft(samples), length) * (length / len(samples))
     return samples.astype(np.float64)
+
+
+def read_with_times(lines: list[str], gap: float, settings: Settings) -> tuple[np.ndarray, int, list[list[tuple[float, float]]]]:
+    """A plain reading of all lines, and when each word in it starts and ends."""
+    from piper_tts import SynthesisConfig
+
+    with _lock:
+        voice = _model(settings.voices_dir / f"hi_IN-{SPEAKERS[0]}-medium.onnx")
+        ids_of, rate = voice.config.phoneme_id_map, voice.config.sample_rate
+        config = SynthesisConfig(noise_scale=0.4, noise_w_scale=0.0)
+        silence, sound, times, at = np.zeros(int(gap * rate), np.float32), [], [], 0.0
+        for line in lines:
+            ids, owners = [*ids_of["^"], *ids_of["_"]], [-1] * (len(ids_of["^"]) + len(ids_of["_"]))
+            for number, word in enumerate(line.split()):
+                phonemes = [p for sentence in voice.phonemize(word) for p in sentence]
+                for phoneme in [*([" "] if number else []), *phonemes]:
+                    if phoneme in ids_of:
+                        new = [*ids_of[phoneme], *ids_of["_"]]
+                        ids += new
+                        owners += [-1 if phoneme in " ,.?!;:" else number] * len(new)
+            audio, lengths = voice.phoneme_ids_to_audio([*ids, *ids_of["$"]], config, include_alignments=True)
+            edges, owner = at + np.concatenate([[0], np.cumsum(lengths)]) / rate, np.array(owners)
+            spoken: list[tuple[float, float]] = []
+            for number in range(len(line.split())):
+                mine = np.flatnonzero(owner == number)
+                # A lone sign has no sound of its own and passes together with the word before it.
+                before = spoken[-1][1] if spoken else float(edges[0])
+                spoken.append((float(edges[mine[0]]), float(edges[mine[-1] + 1])) if len(mine) else (before, before))
+            times.append(spoken)
+            sound += [audio / max(float(np.abs(audio).max()), 1e-6) * 0.7, silence]
+            at += (len(audio) + len(silence)) / rate
+    return np.concatenate(sound).astype(np.float64), rate, times
 
 
 def _stretch_pauses(samples: np.ndarray, factor: float) -> np.ndarray:

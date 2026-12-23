@@ -1,0 +1,7 @@
+b.world({ sky: 'studio', ground: 'floor', tint: '#4a7fb5' })
+const tones = ['#a19c95', '#7d7a78', '#b3aca2', '#8b8782'], stuck = b.when('phans')
+const stones = b.add(K.many(K.rock('stone', { detail: 1 }), 72, (i) => ({ at: [(i % 6 - 2.5) * 0.3 + K.rnd(-0.03, 0.03), 0.14 + (i / 18 | 0) * 0.25, ((i / 6 | 0) % 3 - 1) * 0.28], turn: [K.rnd(0, 360), K.rnd(0, 360), 0], scale: K.rnd(0.4, 0.46), color: tones[i % 4] })))
+const sleeper = b.add(K.box(2, 0.18, 0.7, K.mat('concrete'), [0, 1.2, 0])); b.drop(sleeper, { from: 0.1, height: 0.5 })
+b.arrow([0, 2.1, 0], [0, 1.35, 0], { from: 0.6 }); b.shake(sleeper, { from: stuck, until: stuck + 0.7, size: 0.04 })
+b.flow([-0.7, -0.35, 0, 0.35, 0.7].map((x) => [[x * 0.3, 1.1, 0.5], [x * 0.7, 0.6, 0.55], [x * 1.2, 0.05, 0.6]]), { from: b.when('wazan') })
+b.camera({ on: [stones, sleeper], side: -24, up: 8, fill: 1.3, turn: 34, push: 1.25, fov: 46 }); b.sound('stones', stuck)

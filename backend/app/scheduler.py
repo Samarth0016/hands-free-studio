@@ -11,7 +11,7 @@ from .agents import Agents
 from .config import Settings
 from .crew import AGENTS, WORKERS
 from .db import DB, now_iso
-from .errors import QuotaError, SetupError
+from .errors import pause
 from .media import piper_voice
 from .schemas import Lessons
 from .swarm import Production
@@ -20,7 +20,6 @@ from .youtube import YouTube
 log = logging.getLogger(__name__)
 TICK_SECONDS = 15
 RETRY_MINUTES = (10, 30)
-SETUP_WAIT_MINUTES = 15
 
 
 def clock(text: str) -> time:
@@ -113,7 +112,7 @@ class Scheduler:
         state = json.loads(run["state"])
         if not reached(run["next_attempt_at"]) and not self.signed_in_since(state.get("paused_at")):
             return
-        # A pause for setup or quota is not a failure, so it does not use up an attempt.
+        # A pause is not a failure, so it does not use up an attempt.
         number = run["attempt"] if run["status"] == "waiting" else run["attempt"] + 1
         if number > self.settings.max_attempts:
             return self.close(run, run["error"] or "The run kept being interrupted")
@@ -123,12 +122,12 @@ class Scheduler:
             production.keep(prompts=prompts.snapshot(self.db))
         try:
             await production.produce()
-        except (SetupError, QuotaError) as e:
-            self.stop_crew("waiting", str(e))
-            production.keep(paused_at=now_iso())
-            wait = e.wait_minutes if isinstance(e, QuotaError) else SETUP_WAIT_MINUTES
-            self.db.update("runs", "id", run["id"], status="waiting", error=str(e), next_attempt_at=later(wait))
         except Exception as e:
+            if waiting := pause(e):
+                reason, minutes = waiting
+                self.stop_crew("waiting", reason)
+                production.keep(paused_at=now_iso())
+                return self.db.update("runs", "id", run["id"], status="waiting", error=reason, next_attempt_at=later(minutes))
             log.exception("Attempt %s of run %s failed", number, run["date"])
             self.stop_crew("failed", str(e))
             if number >= self.settings.max_attempts:
@@ -181,13 +180,14 @@ class Scheduler:
             job["status"], message = await self.analyse()
             self.db.crew("analyst", "done", message)
             self.db.event("analyst", message)
-        except (SetupError, QuotaError) as e:
-            job |= {"status": "waiting", "next": later(SETUP_WAIT_MINUTES)}
-            self.stop_crew("waiting", str(e))
         except Exception as e:
-            log.exception("Analytics failed")
-            job |= {"status": "failed", "attempts": job["attempts"] + 1, "next": later(RETRY_MINUTES[0])}
-            self.stop_crew("failed", str(e))
+            if waiting := pause(e):
+                job |= {"status": "waiting", "next": later(waiting[1])}
+                self.stop_crew("waiting", waiting[0])
+            else:
+                log.exception("Analytics failed")
+                job |= {"status": "failed", "attempts": job["attempts"] + 1, "next": later(RETRY_MINUTES[0])}
+                self.stop_crew("failed", str(e))
         self.db.set("analytics", {**job, "last": now_iso()})
 
     async def analyse(self) -> tuple[str, str]:

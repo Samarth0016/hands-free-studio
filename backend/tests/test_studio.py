@@ -4,6 +4,7 @@ import json
 import sqlite3
 from datetime import datetime, timedelta
 
+import httpx
 import pytest
 from app import example, library, prompts, scheduler, swarm, view
 from app.agents import BadOutput
@@ -274,6 +275,17 @@ def test_setup_and_quota_pauses_use_no_attempt(studio):
     run = tick(studio)
     assert (run["status"], run["attempt"]) == ("waiting", 1)
     assert datetime.fromisoformat(run["next_attempt_at"]) > datetime.now().astimezone() + timedelta(minutes=55)
+    skip_wait(studio)
+    run = tick(studio)
+    assert (run["status"], run["attempt"]) == ("done", 1)
+
+
+def test_a_lost_internet_connection_uses_no_attempt(studio):
+    wrapped = RuntimeError("The model did not answer")
+    wrapped.__cause__ = httpx.ConnectError("[Errno -2] Name or service not known")
+    studio.agents.fail[Review] = wrapped
+    run = tick(studio)
+    assert (run["status"], run["attempt"], run["error"]) == ("waiting", 1, "No internet connection right now")
     skip_wait(studio)
     run = tick(studio)
     assert (run["status"], run["attempt"]) == ("done", 1)

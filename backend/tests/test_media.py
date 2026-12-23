@@ -103,12 +103,13 @@ def test_a_renderer_that_does_not_work_is_not_used(tmp_path, monkeypatch):
 @browser_needed
 def test_a_look_at_the_scenes(timeline):
     scenes = {0: "const o = b.add(P.elephant())\nb.camera({ on: o })\nb.sound('thud', 1)", 1: "b.add(P.elephant())\nnothing.here()", 2: "b.add(", 3: "fetch('x')",
-              4: "b.when('unknownword'); b.add(K.box(1, 1, 1, K.mat('steel')))"}
+              4: "b.when('unknownword'); b.add(K.box(1, 1, 1, K.mat('steel')))", 5: "b.add(P.track({ length: 20 }))"}
     checks = stage.check(timeline, scenes, list(scenes), width=108)
     assert not checks[0].error and len(checks[0].stills) == 3 and checks[0].stills[0].image.startswith(b"\xff\xd8") and checks[0].sounds[0]["name"] == "thud"
     assert "nothing is not defined" in checks[1].error and checks[1].line == 2
     assert "SyntaxError" in checks[2].error and "`fetch` is not allowed" in checks[3].error
     assert not checks[4].error and "unknownword" in checks[4].notes[0]
+    assert "not a number" in checks[5].error
 
 
 THINGS = [

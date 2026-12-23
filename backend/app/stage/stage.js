@@ -95,6 +95,7 @@ export class Beat {
     this.all.add(this.set); reseed(index + 1); stage.build(index, this)
     this.sky = stage.sky(this.look.sky ?? 'dusk', this.look.tint)
     if (!this.shots.length) this.camera({}); this.shots.sort((a, b) => a.from - b.from); this.shots.forEach((s, i) => { s.until = Math.min(s.until, this.shots[i + 1]?.from ?? this.len) })
+    this.set.traverse((o) => { const g = o.geometry; if (!g) return; const { min, max } = g.boundingBox ?? (g.computeBoundingBox(), g.boundingBox); if (Number.isNaN(min.x + min.y + min.z + max.x + max.y + max.z)) throw new Error('a shape got a size that is not a number, so it cannot be seen. Compare what you give to the K and P functions with the guide') })
     this.measureShots(); this.dress()
   }
 

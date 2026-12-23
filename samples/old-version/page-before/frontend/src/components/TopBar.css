@@ -1,0 +1,34 @@
+.notice {
+  background: var(--ink);
+  color: var(--ground);
+  font-size: 1rem;
+}
+.notice .wrap { display: block; padding-block: 8px; }
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 16px 48px;
+  padding-block: 20px 0;
+}
+.topbar h1 { font-size: 1.25rem; font-weight: 700; }
+.zone { margin-inline-start: 1.25em; }
+
+.calls { display: flex; gap: 40px; }
+.calls dt { font-size: 0.9375rem; }
+.calls dd { display: flex; align-items: baseline; gap: 10px; font-size: 0.9375rem; }
+.call-time { font-size: 1.375rem; font-weight: 600; line-height: 1.25; white-space: nowrap; }
+
+.offline {
+  margin-top: 16px;
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .zone { display: block; margin: 0; }
+  .calls { width: 100%; gap: 16px; }
+  .calls > div { flex: 1; }
+  .calls dd { display: block; }
+  .call-time { display: block; }
+}

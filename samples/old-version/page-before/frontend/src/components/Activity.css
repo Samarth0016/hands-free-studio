@@ -1,0 +1,15 @@
+.activity ol { max-height: 32rem; border-block: 1px solid var(--rule); }
+.activity li {
+  display: grid;
+  grid-template-columns: 5.25rem minmax(0, 1fr);
+  gap: 12px;
+  padding-block: 8px;
+  font-size: 1rem;
+  line-height: 1.4;
+}
+.activity li + li { border-top: 1px solid var(--rule); }
+.activity time { color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.activity time span { display: block; font-size: 0.875rem; }
+.activity strong { font-weight: 600; }
+.activity li[data-level='error'] p { color: var(--danger); }
+.activity .icon { margin-inline-end: 6px; vertical-align: -0.1em; }

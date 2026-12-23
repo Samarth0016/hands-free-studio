@@ -86,6 +86,13 @@ browser_needed = pytest.mark.skipif(not any(map(shutil.which, ("chromium", "goog
 
 
 @browser_needed
+def test_a_renderer_that_does_not_work_is_not_used(tmp_path, monkeypatch):
+    (tmp_path / "lvp_icd.json").write_text("{}")
+    monkeypatch.setattr(stage, "DRIVERS", tmp_path)
+    assert stage.renderer.__wrapped__() == (stage.BUILT_IN, {})
+
+
+@browser_needed
 def test_a_look_at_the_scenes(timeline):
     scenes = {0: "const o = b.add(P.elephant())\nb.camera({ on: o })\nb.sound('thud', 1)", 1: "b.add(P.elephant())\nnothing.here()", 2: "b.add(", 3: "fetch('x')",
               4: "b.when('unknownword'); b.add(K.box(1, 1, 1, K.mat('steel')))"}

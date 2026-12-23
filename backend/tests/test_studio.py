@@ -68,7 +68,8 @@ class FakeYouTube(YouTube):
                 if part == "snippet":
                     return FakeCall({"items": [
                         {"snippet": {"title": b["snippet"]["title"], "resourceId": {"videoId": i}}} for i, b in fake.channel.items()]})
-                return FakeCall({"items": [{"id": i, "statistics": {"viewCount": "120", "likeCount": "9"}} for i in id.split(",")]})
+                return FakeCall({"items": [
+                    {"id": i, "statistics": {"viewCount": "120", "likeCount": "9"}, "status": {"privacyStatus": "public"}} for i in id.split(",")]})
         return Tube()
 
 
@@ -157,7 +158,8 @@ def test_numbers_reach_the_database_and_the_analyst(studio):
     told = studio.agents.calls[-1][2]
     assert "120 views, 9 likes, 0 comments, 71.5 average percent watched, 6 shares" in told
     assert "hook (question)" in told and "surprise: A train of" in told and "Try next" in studio.db.get("lessons")
-    assert view.state(studio.db, studio.settings)["videos"][0]["views"] == 120
+    shown = view.state(studio.db, studio.settings)["videos"][0]
+    assert shown["views"] == 120 and shown["status"] == "Uploaded (Public)"  # someone made it public in YouTube Studio
 
 
 STORY = {"title": "Chitthi (Part 1/2)", "part_number": 1, "total_parts": 2, "part_label": "PART 1/2", "series_title": "Chitthi", "topic": "A letter", "core_message": "m",

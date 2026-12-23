@@ -5,6 +5,7 @@ server below, which hands out the toolbox and nothing else.
 """
 import base64
 import contextlib
+import functools
 import json
 import os
 import queue
@@ -33,10 +34,21 @@ RULES = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-
 FLAGS = (
     "--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-background-networking",
     "--disable-component-update", "--disable-sync", "--mute-audio", "--hide-scrollbars", "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
-    "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
+    "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
     # The page is never on a screen, and must not be slowed down for that.
     "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows",
 )
+# Two ways to draw 3D without a graphics card. Mesa gives the same pictures about five times faster than the renderer inside Chromium.
+MESA = (
+    "--use-angle=vulkan", "--disable-gpu-compositing", "--disable-gpu-rasterization", "--disable-accelerated-2d-canvas", "--disable-gpu-watchdog",
+    # Chromium's list of driver bugs switches this on for Mesa, and with it WebGL 2 is gone.
+    "--disable_texture_storage=0",
+)
+BUILT_IN = ("--use-gl=angle", "--use-angle=swiftshader")
+DRIVERS = Path("/usr/share/vulkan/icd.d")
+WHO_DRAWS = (
+    "data:text/html,<p></p><script>const gl = document.createElement('canvas').getContext('webgl2');"
+    "document.querySelector('p').textContent = gl ? gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL) : 'nobody'</script>")
 # The scene code gets the toolbox handed in. It never needs any of these.
 FORBIDDEN = re.compile(
     r"\b(import|fetch|XMLHttpRequest|WebSocket|eval|Function|document|window|globalThis|self|location|navigator|localStorage|"
@@ -155,6 +167,20 @@ def browser() -> str:
     raise MediaError("Chromium is not installed")
 
 
+@functools.cache
+def renderer() -> tuple[tuple[str, ...], dict[str, str]]:
+    """The flags and the environment of the fastest renderer that works on this computer."""
+    for driver in DRIVERS.glob("lvp_icd*.json"):
+        # The browsers share the shaders that one of them has compiled, so they start in half the time.
+        env = {"VK_DRIVER_FILES": str(driver), "MESA_SHADER_CACHE_DIR": f"{tempfile.gettempdir()}/stage-shaders"}
+        with tempfile.TemporaryDirectory(prefix="stage-", ignore_cleanup_errors=True) as home, contextlib.suppress(subprocess.SubprocessError):
+            page = subprocess.run([browser(), *FLAGS, *MESA, f"--user-data-dir={home}", "--dump-dom", WHO_DRAWS], capture_output=True, text=True,
+                                  timeout=30, env={**os.environ, **env, "HOME": home}).stdout
+            if "llvmpipe" in page:
+                return MESA, env
+    return BUILT_IN, {}
+
+
 @contextlib.contextmanager
 def _page(reel: dict, scenes: dict[int, str], query: str, patience: float) -> Iterator[Iterator[tuple[str, bytes]]]:
     """Open the stage and yield what it sends, until it is done. patience is the longest silence in seconds."""
@@ -162,8 +188,9 @@ def _page(reel: dict, scenes: dict[int, str], query: str, patience: float) -> It
     threading.Thread(target=server.serve_forever, daemon=True).start()
     home = tempfile.mkdtemp(prefix="stage-")
     url = f"http://127.0.0.1:{server.server_address[1]}/page.html?{query}"
-    process = subprocess.Popen([browser(), *FLAGS, f"--user-data-dir={home}", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                               stdin=subprocess.DEVNULL, start_new_session=True, env={**os.environ, "HOME": home})
+    flags, env = renderer()
+    process = subprocess.Popen([browser(), *FLAGS, *flags, f"--user-data-dir={home}", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                               stdin=subprocess.DEVNULL, start_new_session=True, env={**os.environ, **env, "HOME": home})
 
     def messages() -> Iterator[tuple[str, bytes]]:
         heard = time.monotonic()
@@ -201,6 +228,7 @@ def check(reel: dict, scenes: dict[int, str], beats: list[int], width: int = 405
         if word := forbidden(scenes[beat]):
             found[beat] = Check(beat, error=f"`{word}` is not allowed in a scene. Use only b, K, P and THREE")
     left = [b for b in beats if b not in found]
+    renderer()  # found once, before several browsers start
     lanes = [lane for i in range(workers()) if (lane := left[i::workers()])]
     with ThreadPoolExecutor(max(1, len(lanes))) as pool:
         for some in pool.map(lambda lane: _check(reel, scenes, lane, width, patience), lanes):
@@ -233,11 +261,11 @@ def _check(reel: dict, scenes: dict[int, str], beats: list[int], width: int, pat
 
 
 def workers() -> int:
-    """How many browsers this computer can run next to each other. Each one draws on one core and needs about a gigabyte."""
+    """How many browsers this computer can run next to each other. Each one needs a little less than a gigabyte."""
     free = 4.0
     with contextlib.suppress(OSError, IndexError, ValueError):
         free = int(re.search(r"MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text())[1]) / 1e6
-    return max(1, min(os.cpu_count() or 1, int(free / 1.1), 8))
+    return max(1, min(os.cpu_count() or 1, int(free / 0.9), 8))
 
 
 def _film(reel: dict, scenes: dict[int, str], piece: Piece, width: int, target: Path, settings: Settings) -> None:
@@ -291,6 +319,7 @@ def film(reel: dict, scenes: dict[int, str], folder: Path, settings: Settings, p
         with files.replacing(clips[i], keys[i]) as temp:
             _film(reel, scenes, todo[i], settings.film_width, temp, settings)
 
+    renderer()  # found once, before several browsers start
     with ThreadPoolExecutor(settings.film_workers or workers()) as pool:
         jobs = [pool.submit(one, i) for i in left]
         try:

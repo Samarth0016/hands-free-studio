@@ -2,8 +2,9 @@
 ARG REGISTRY=docker.io/library
 FROM ${REGISTRY}/python:3.12-slim-trixie
 
+# Mesa draws the 3D scenes on the CPU, much faster than the renderer inside Chromium.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends chromium ffmpeg fontconfig fonts-noto-core \
+    && apt-get install -y --no-install-recommends chromium mesa-vulkan-drivers ffmpeg fontconfig fonts-noto-core \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /srv

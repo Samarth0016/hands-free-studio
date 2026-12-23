@@ -122,16 +122,17 @@ class YouTube:
 
     @guarded
     def sync_numbers(self, db: DB) -> None:
-        """Copy the current numbers of every uploaded video into the database."""
+        """Copy the current numbers of every uploaded video into the database, and whether it is public by now."""
         ids = [r["youtube_id"] for r in db.all("SELECT youtube_id FROM videos WHERE youtube_id != ''")]
         if not ids:
             return
         youtube = self._service("youtube", "v3")
         for start in range(0, len(ids), 50):
-            answer = youtube.videos().list(part="statistics", id=",".join(ids[start:start + 50])).execute()
+            answer = youtube.videos().list(part="statistics,status", id=",".join(ids[start:start + 50])).execute()
             for item in answer.get("items", []):
                 views, likes, comments = (int(item.get("statistics", {}).get(k, 0)) for k in ("viewCount", "likeCount", "commentCount"))
-                db.update("videos", "youtube_id", item["id"], views=views, likes=likes, comments=comments, checked_at=now_iso())
+                db.update("videos", "youtube_id", item["id"], views=views, likes=likes, comments=comments, checked_at=now_iso(),
+                          status=f"Uploaded ({item['status']['privacyStatus'].title()})")
         try:
             self._sync_watching(db, ids)
         except Exception as e:  # extra insight only: without it the plain numbers still count

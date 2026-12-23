@@ -17,6 +17,8 @@ services:
     <<: *backend
     environment:
       DEMO: ${DEMO:-0}
+    # Clears away the small processes that every closed browser leaves behind.
+    init: true
     restart: unless-stopped
 
   frontend:

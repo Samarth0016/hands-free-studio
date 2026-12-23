@@ -1,5 +1,6 @@
 // The stage: one sky, one sun and one camera for a reel. Each beat of the script gets a set of its own, built by an agent with the tools of Beat.
 import { THREE, apart, ball, bounce, box, clamp, cone, cylinder, fbm, glow, group, lumpy, many, mat, mix, out, put, reseed, rnd, rock, smooth, solid, span, terrain, texture, v3 } from './kit.js'
+import { clipsOf, player } from './models.js'
 import { city, mountain, trees } from './props.js'
 
 export const W = 1080, H = 1920
@@ -70,9 +71,12 @@ export class Stage {
     g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1
     const v = g.createRadialGradient(w / 2, h * 0.5, h * 0.28, w / 2, h * 0.5, h * 0.72); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.45)'); g.fillStyle = v; g.fillRect(0, 0, w, h)
     g.setTransform(this.k, 0, 0, this.k, 0, 0); this.beats[this.on].overlay(g); this.caption(g, T)
+    if (this.reel.series) this.badge(g, this.reel.series)
     if (this.reel.handle) { g.globalAlpha = 0.5; text(g, this.reel.handle, 60, H * 0.62, 26, '#fff', 'left', 600); g.globalAlpha = 1 }
     g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(0, H - 10, W, 10); g.fillStyle = YELLOW; g.fillRect(0, H - 10, W * clamp(T / this.reel.duration), 10)
   }
+  /** The name of the series, the same on every reel of it. */
+  badge(g, name) { g.font = '600 32px Poppins'; const w = g.measureText(name).width + 56, y = H * 0.106; g.fillStyle = 'rgba(8,12,22,.5)'; g.beginPath(); g.roundRect((W - w) / 2, y - 30, w, 60, 30); g.fill(); text(g, name, W / 2, y + 11, 32, YELLOW, 'center', 600) }
   caption(g, T) {
     const c = this.reel.captions.find((w) => T >= w.start && T < w.end); if (!c) return
     const size = 74, gap = size * 0.28, now = c.words.findLast((w) => T >= w.start) ?? c.words[0]
@@ -120,6 +124,12 @@ export class Beat {
   vanish(o, { from = 0, seconds = 0.3 } = {}) { const s = this.#home(o).size.clone(); this.tick((t) => { if (t >= from) o.scale.copy(s).multiplyScalar(Math.max(1e-4, 1 - out((t - from) / seconds))) }) }
   show(o, from = 0, until = this.len) { this.tick((t) => { o.visible = t >= from && t < until }) }
   shake(o, { from = 0, until = this.len, size = 0.02, speed = 34 } = {}) { const a = this.#home(o).at.clone(); this.tick((t) => { if (t >= from && t < until) { const q = size * Math.min(1, (until - t) * 6); o.position.set(a.x + Math.sin(t * speed) * q, a.y + Math.sin(t * speed * 1.3 + 1) * q * 0.4, a.z) } }) }
+  /** Let a model move the way its maker made it: walk, fly, beat, turn. clip is a name or a number. */
+  play(o, { clip = 0, speed = 1, from = 0, until = this.len + 1 } = {}) {
+    const all = clipsOf(o), wanted = String(clip).toLowerCase(), found = typeof clip === 'number' ? all[clip] : all.find((c) => c.name.toLowerCase() === wanted) ?? all.find((c) => c.name.toLowerCase().includes(wanted))
+    if (!found) return void this.notes.push(all.length ? `b.play found no clip '${clip}', only: ${all.map((c) => c.name).join(', ')}` : 'b.play got a thing that has no clips of its own')
+    const pose = player(o, found); this.tick((t) => pose(Math.max(0, clamp(t, from, until) - from) * Math.abs(speed)))
+  }
   /** Falls from a height and lands on its place with a small squash, dust and a thud. */
   drop(o, { from = 0, height, seconds = 0.45, sound = 'thud' } = {}) {
     const h = this.#home(o), a = h.at.clone(), s = h.size.clone(), size = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()), far = height ?? Math.max(size.y * 2.2, 0.05), land = from + seconds
@@ -139,16 +149,16 @@ export class Beat {
   }
   /** A bright arrow that grows from one point to another: a push, a pull, a direction. */
   arrow(a, z, { color = '#ff5a1f', from = 0, until = this.len + 1, size = 0, bright = 1.7 } = {}) {
-    const s = v3(a), e = v3(z), l = s.distanceTo(e), r = size || l * 0.045, m = glow(color, bright), shaft = cylinder(r, 1, m), head = cylinder([0, r * 2.6], r * 5, m), g = group(shaft, head); shaft.castShadow = head.castShadow = false
-    g.position.copy(s); g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), e.clone().sub(s).normalize()); this.all.add(g)
-    this.tick((t) => { const p = out((t - from) / 0.35) * (1 - span(t, until - 0.2, until)), q = Math.max(1e-3, l * p * (1 + 0.04 * Math.sin(t * 9)) - r * 5); g.visible = p > 0.02; shaft.scale.set(1, q, 1); shaft.position.y = q / 2; head.position.y = q + r * 2.5; head.scale.setScalar(Math.min(1, p * 1.5)) }); return g
+    const s = v3(a), e = v3(z), l = s.distanceTo(e), r = size || l * 0.045, m = glow(color, bright), up = new THREE.Vector3(0, 1, 0), moving = a?.isObject3D || z?.isObject3D, shaft = cylinder(r, 1, m), head = cylinder([0, r * 2.6], r * 5, m), g = group(shaft, head); shaft.castShadow = head.castShadow = false
+    const aim = () => { g.position.copy(v3(a)); g.quaternion.setFromUnitVectors(up, v3(z).sub(g.position).normalize()) }; aim(); this.all.add(g)
+    this.tick((t) => { if (moving) aim(); const p = out((t - from) / 0.35) * (1 - span(t, until - 0.2, until)), q = Math.max(1e-3, l * p * (1 + 0.04 * Math.sin(t * 9)) - r * 5); g.visible = p > 0.02; shaft.scale.set(1, q, 1); shaft.position.y = q / 2; head.position.y = q + r * 2.5; head.scale.setScalar(Math.min(1, p * 1.5)) }); return g
   }
   #soft() { return apart('soft', () => texture('soft', 64, (x, y) => { const v = 255 * smooth(1 - Math.hypot(x - 31.5, y - 31.5) / 31) ** 1.6; return [v, v, v] })) }
   #puffs(n, { color = '#fff', opacity = 0.5, add = false }, place) {
     const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color, alphaMap: this.#soft(), transparent: true, opacity, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending }), n), o = new THREE.Object3D(); m.frustumCulled = false; this.all.add(m)
     this.tick((t) => { let any = false; for (let i = 0; i < n; i++) { const [x, y, z, s] = place(i, t); any ||= s > 0; o.position.set(x, y, z); o.quaternion.copy(this.stage.camera.quaternion); o.scale.setScalar(Math.max(1e-5, s)); o.updateMatrix(); m.setMatrixAt(i, o.matrix) } m.visible = any; m.instanceMatrix.needsUpdate = true }); return m
   }
-  #rise(at, n, { height, width, speed, from, until, grow = 1 }) { const [x, y, z] = v3(at).toArray(), d = Array.from({ length: n }, () => [rnd(), rnd(-1, 1), rnd(-1, 1), rnd(0.7, 1.3), rnd(0, 6)]), power = this.#strength(from, until, 0.5); return (i, t) => { const [s, a, b, k, q] = d[i], p = (s + t * speed * k) % 1; return [x + a * width * (0.35 + p * 0.65) + Math.sin(t * 1.7 + q + p * 5) * width * 0.25, y + p * height * k, z + b * width * (0.35 + p * 0.65), width * (0.6 + p * 1.3) * grow * Math.sin(p * Math.PI) ** 0.7 * power(t)] } }
+  #rise(at, n, { height, width, speed, from, until, grow = 1 }) { const still = v3(at), where = () => (at?.isObject3D ? v3(at) : still), d = Array.from({ length: n }, () => [rnd(), rnd(-1, 1), rnd(-1, 1), rnd(0.7, 1.3), rnd(0, 6)]), power = this.#strength(from, until, 0.5); return (i, t) => { const { x, y, z } = where(), [s, a, b, k, q] = d[i], p = (s + t * speed * k) % 1; return [x + a * width * (0.35 + p * 0.65) + Math.sin(t * 1.7 + q + p * 5) * width * 0.25, y + p * height * k, z + b * width * (0.35 + p * 0.65), width * (0.6 + p * 1.3) * grow * Math.sin(p * Math.PI) ** 0.7 * power(t)] } }
   /** Soft white steam that rises from a point. width and height in metres. */
   steam(at, { height = 0.4, width = 0.08, from = 0, until = this.len + 1, speed = 0.55, color = '#f4f8ff', opacity = 0.22 } = {}) { return this.#puffs(34, { color, opacity }, this.#rise(at, 34, { height, width, speed, from, until })) }
   smoke(at, { height = 2, width = 0.4, from = 0, until = this.len + 1, speed = 0.35, color = '#4a4c52', opacity = 0.35 } = {}) { return this.#puffs(40, { color, opacity }, this.#rise(at, 40, { height, width, speed, from, until })) }
@@ -199,13 +209,14 @@ export class Beat {
   stamp(kind = 'cross', { from = 0, until = this.len, spot = 'middle', size = 300 } = {}) { this.#mark(from, until, (g, t) => { const [x, y] = SPOTS[spot] ?? SPOTS.middle, s = size * bounce(t / 0.3) / 2, p = out(t / 0.25); g.translate(x, y); if (kind === 'tick') stroke(g, '#35d36b', 42, () => { g.moveTo(-s * 0.8, 0); g.lineTo(-s * 0.2, s * 0.6 * p); g.lineTo(mix(-s * 0.2, s * 0.9, p), mix(s * 0.6, -s * 0.7, p)) }); else stroke(g, '#ff3b30', 42, () => { g.moveTo(-s * 0.7, -s * 0.7); g.lineTo(s * 0.7 * p, s * 0.7 * p); g.moveTo(s * 0.7, -s * 0.7); g.lineTo(-s * 0.7 * p, s * 0.7 * p) }) }) }
 
   // --- how it works ---
-  #point(p) { return p?.isObject3D ? new THREE.Box3().setFromObject(p).getCenter(new THREE.Vector3()) : v3(p) }
+  #point(p) { return p?.isObject3D && !p.userData.spot ? new THREE.Box3().setFromObject(p).getCenter(new THREE.Vector3()) : v3(p) }
   bounds(things) {
     const b = new THREE.Box3(), q = new THREE.Box3()
     for (const o of things ?? [this.set]) {
       if (!o?.isObject3D) { b.expandByPoint(v3(o)); continue }
+      if (o.userData.spot) { const r = o.userData.spot * o.getWorldScale(new THREE.Vector3()).x; b.union(q.setFromCenterAndSize(v3(o), new THREE.Vector3(r, r, r))); continue } // a place, and what is around it
       o.updateWorldMatrix(true, true)
-      o.traverseVisible((m) => { if (!m.geometry) return; if (m.isInstancedMesh) { m.boundingBox ?? m.computeBoundingBox(); q.copy(m.boundingBox) } else { m.geometry.boundingBox ?? m.geometry.computeBoundingBox(); q.copy(m.geometry.boundingBox) } if (!q.isEmpty() && Number.isFinite(q.min.x + q.max.x)) b.union(q.applyMatrix4(m.matrixWorld)) })
+      o.traverseVisible((m) => { if (!m.geometry) return; if (m.isInstancedMesh || m.isSkinnedMesh) { if (!m.boundingBox) { m.updateMatrixWorld(true); m.computeBoundingBox() } q.copy(m.boundingBox) } else { m.geometry.boundingBox ?? m.geometry.computeBoundingBox(); q.copy(m.geometry.boundingBox) } if (!q.isEmpty() && Number.isFinite(q.min.x + q.max.x)) b.union(q.applyMatrix4(m.matrixWorld)) })
     }
     return b
   }
@@ -282,7 +293,7 @@ export class Beat {
     const box = this.bounds(this.shot.on), out = []; if (box.isEmpty()) return ['the camera looks at something that is not visible']
     const pts = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => this.stage.screen([i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z])), xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]), l = Math.min(...xs), r = Math.max(...xs), t = Math.min(...ys), b = Math.max(...ys)
     const area = Math.max(1, (r - l) * (b - t)), seen = Math.max(0, Math.min(r, W) - Math.max(l, 0)) * Math.max(0, Math.min(b, H) - Math.max(t, 0)); if (seen / (W * H) < 0.05) out.push(`the subject covers only ${(seen / (W * H) * 100).toFixed(1)}% of the picture`); if (this.shot.fill <= 1.1 && seen / area < 0.6) out.push(`${Math.round(100 - seen / area * 100)}% of the subject is outside the picture`)
-    const eye = this.stage.camera.position, mid = box.getCenter(new THREE.Vector3()), ray = new THREE.Raycaster(eye, mid.clone().sub(eye).normalize(), this.stage.camera.near, eye.distanceTo(mid)), mine = new Set(); for (const o of this.shot.on ?? [this.set]) o?.traverse?.((q) => mine.add(q))
+    const eye = this.stage.camera.position, mid = box.getCenter(new THREE.Vector3()), ray = new THREE.Raycaster(eye, mid.clone().sub(eye).normalize(), this.stage.camera.near, eye.distanceTo(mid)), mine = new Set(); for (const o of this.shot.on ?? [this.set]) (o?.userData?.spot ? o.parent : o)?.traverse?.((q) => mine.add(q))
     const hit = ray.intersectObject(this.set, true).find((h) => h.object.visible && !h.object.material?.transparent); if (hit && this.shot.on?.some((o) => o?.isObject3D) && !mine.has(hit.object)) out.push('something else stands between the camera and the subject')
     if (box.containsPoint(eye)) out.push('the camera is inside the subject'); return out
   }

@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS videos (
   comments INTEGER DEFAULT 0, created_at TEXT, watched REAL, shares INTEGER, followers INTEGER, checked_at TEXT, thumbnail TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, ts TEXT, agent TEXT, level TEXT, message TEXT);
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS things (id TEXT PRIMARY KEY, spec TEXT, used_at TEXT);
 """
 
 # Videos used to be filed in Google Drive and a Google Sheet too.

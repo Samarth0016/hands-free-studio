@@ -6,12 +6,13 @@ import re
 import shutil
 import subprocess
 import wave
+from pathlib import Path
 
 import httpx
 import numpy as np
 import parselmouth
 import pytest
-from app import example, sources
+from app import example, sources, stock
 from app.config import Settings
 from app.media import align, captions, ffmpeg, files, mix, piper_voice, reel, sound, stage, voice
 
@@ -71,8 +72,9 @@ def test_a_lost_scene_goes_to_its_neighbour(timeline):
 
 # --- the stage ---
 def test_the_guide_is_complete():
-    text = stage.guide(list(zip([d for _, d in LINES], example.SCENES, strict=True)))
-    assert "{{" not in text and "P.elephant" in text and "`whoosh thud" in text and example.SCENES[7] in text
+    text = stage.guide(list(zip([d for _, d in LINES], example.SCENES, strict=True)), example.BUILT, "- `rail-switch`: points", {"car"})
+    assert "{{" not in text and "- `rail-switch`: points" in text and "`P.car(" not in text and "`P.elephant(" in text
+    assert "`whoosh thud" in text and example.SCENES[7] in text and example.BUILT["wheelset"] in text
 
 
 @pytest.mark.parametrize(("code", "word"), [
@@ -80,6 +82,12 @@ def test_the_guide_is_complete():
     ("const o = { location: 1 }", "")])
 def test_scenes_can_not_reach_out(code, word):
     assert stage.forbidden(code) == word
+
+
+def test_things_are_known_by_their_exact_names():
+    things = [stage.Thing("car"), stage.Thing("car-park", code="K.group(P.model(`car`))"), stage.Thing("bus", code="P.model('car-park')")]
+    assert [t.id for t in stage.used_in("P.model('car-wash', {}) // car", things)] == []
+    assert [t.id for t in stage.used_in("P.model(\"bus\")", things)] == ["bus", "car-park", "car"]
 
 
 browser_needed = pytest.mark.skipif(not any(map(shutil.which, ("chromium", "google-chrome", "chromium-browser", "chrome"))), reason="needs Chromium")
@@ -103,6 +111,58 @@ def test_a_look_at_the_scenes(timeline):
     assert not checks[4].error and "unknownword" in checks[4].notes[0]
 
 
+THINGS = [
+    stage.Thing("elephant", example.MODEL_FILE, how={"height": 3}),
+    stage.Thing("pump", code="const g = K.group(K.cylinder(0.05, 1, 'iron', [5, 2, 0])); const h = K.bar([5, 2.4, 0], [5, 2, 0.6], 0.02, 'iron'); g.add(h); g.handle = h; return g"),
+    stage.Thing("broken", code="const g = K.group()\nreturn nothing"), stage.Thing("unread", code="return K.group("), stage.Thing("rude", code="fetch('x')")]
+
+
+@browser_needed
+def test_scenes_use_models_and_built_things(timeline):
+    scenes = {
+        0: "const e = b.add(P.model('elephant', { turn: 180 })), { min, max } = new THREE.Box3().setFromObject(e, true)\n"
+           "if (Math.abs(max.y - 3) > 0.01 || Math.abs(min.y) > 0.01) throw new Error('size')\nb.play(e)",
+        1: "const p = b.add(P.model('pump')); if (!p.handle) throw new Error('no handle')\nb.spin(p.handle); K.xray(p); K.paint(p, 'gold')",
+        2: "b.add(P.model('broken'))", 3: "b.add(P.model('unread'))", 4: "b.add(P.model('rude'))", 5: "b.add(P.model('zebra'))"}
+    checks = stage.check(timeline, scenes, list(scenes), THINGS, width=108)
+    assert not checks[0].error and checks[0].used == {"elephant": {"turn": 180}} and "no clips of its own" in checks[0].notes[0]
+    assert not checks[1].error and "in the code of 'broken': ReferenceError" in checks[2].error and checks[2].line == 2
+    assert "SyntaxError" in checks[3].error and "`fetch` is not allowed" in checks[4].error and "This reel has: elephant, pump" in checks[5].error
+
+
+@browser_needed
+def test_things_that_are_always_there(timeline):
+    things = [stage.Thing("cow", example.MODEL_FILE, how={"length": 4, "turn": 90}, always=True), stage.Thing("ghost", Path("/nowhere.glb"), always=True),
+              stage.Thing("herd", code="return K.group(K.put(P.model('cow'), [0, 0, 0]), K.put(P.model('cow'), [0, 0, 9]))"),
+              stage.Thing("lid", code="const g = K.group(K.box(1, 1, 1, 'iron')); g.moves = { push: { seconds: 2, at: (p) => { g.children[0].position.y = p } } }; return g", always=True)]
+    size = "{ min, max } = new THREE.Box3().setFromObject(o, true), s = max.clone().sub(min)\n"
+    scenes = {
+        0: f"const o = b.add(P.model('cow')), {size}if (Math.abs(s.z - 4) > 0.01 || Math.abs(min.y) > 0.01) throw new Error(s.toArray())",
+        1: f"const o = b.add(P.model('cow', {{ turn: 90 }})), {size}if (Math.abs(s.x - 4) > 0.01) throw new Error(s.toArray())",
+        2: f"const o = b.add(P.model('herd')), {size}if (Math.abs(s.z - 13) > 0.01) throw new Error(s.toArray())",
+        3: "const l = b.add(P.model('lid')), y = () => l.children[0].children[0].children[0].position.y; b.play(l, { clip: 'push', from: 0.5 })\n"
+           "b.tick((t) => { if (t > 2.6 && Math.abs(y() - 1) > 0.01) throw new Error('shut') })",
+        4: "b.add(P.model('ghost'))", 5: "b.add(P.model(['c', 'ow'].join('')))"}
+    checks = stage.check(timeline, scenes, list(scenes), things, width=108)
+    assert not any(checks[i].error for i in range(4)), [c.error for c in checks.values()]
+    assert set(checks[2].used) == {"herd", "cow"} and not checks[3].notes
+    assert "could not be downloaded" in checks[4].error and "plain text" in checks[5].error
+
+
+@browser_needed
+def test_every_thing_of_the_starter_set_can_be_shown():
+    built = [stage.Thing(t.id, code=t.code, always=True) for t in stock.things() if t.code]
+    for name, found in stage.portraits(built, size=48).items():
+        assert not found.error and found.image and found.triangles < 300_000, f"{name}: {found.error} {found.triangles}"
+
+
+@browser_needed
+def test_portraits():
+    found = stage.portraits(THINGS[:3], size=64)
+    assert found["elephant"].size == pytest.approx([2.9, 3, 5.82], abs=0.01) and found["elephant"].image.startswith(b"\xff\xd8") and not found["elephant"].clips
+    assert found["pump"].parts == ["handle"] and found["pump"].size[1] == pytest.approx(1, abs=0.01) and "nothing is not defined" in found["broken"].error
+
+
 @browser_needed
 def test_a_scene_that_never_ends_is_reported(timeline):
     checks = stage.check(timeline, {0: "while (true) {}", 1: "b.add(P.elephant())"}, [0, 1], width=108, patience=12)
@@ -116,13 +176,13 @@ def test_a_reel_from_voice_to_video(tmp_path, settings):
     short = reel.timeline(LINES[:2], example.WORDS[:2], 5.6, "@SochaKabhi3D")
     seen = []
     scenes = {0: "const o = b.add(P.elephant())\nb.camera({ on: o })", 1: "b.add(K.ball(1, K.mat('steel')))"}
-    clips = stage.film(short, scenes, tmp_path, settings, seen.append)
+    clips = stage.film(short, scenes, [], tmp_path, settings, seen.append)
     assert seen[0] == [0, 0] and sum(seen[-1]) == 168
     video, poster = tmp_path / "reel.mp4", tmp_path / "reel.jpg"
     assert reel.finish(short, clips, [[{"name": "thud", "at": 1, "seconds": 0, "level": 1, "pan": 0}], []], spoken, "curious", tmp_path, video, poster, settings) == pytest.approx(5.6, abs=0.05)
     assert ffmpeg.stream(ffmpeg.probe(video, 30), "video")["nb_frames"] == "168" and poster.stat().st_size > 2000
     again = []
-    stage.film(short, scenes, tmp_path, settings, again.append)
+    stage.film(short, scenes, [], tmp_path, settings, again.append)
     assert again == [seen[-1], seen[-1]]  # nothing is filmed twice
 
 

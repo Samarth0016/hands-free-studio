@@ -1,0 +1,363 @@
+# Railway
+diesel-engine	diesel locomotive, railway engine, locomotive, train engine	length=17	3x4.3x17		0eea1fa85cfa40769ce8e0cbb98e1d05	133	by	NIKCORE	Train , low-poly locomotive
+steam-engine	steam locomotive, steam train, old train engine	length=18 turn=-90	3.4x5.1x18		d89f7d5a37ef43119e7b6c37b41c69cb	112	by	yanix	Locomotive
+fast-train	bullet train, high speed train, modern train, electric train	length=32 turn=-90	3.4x3.8x32		3f6c325d7cd4472d8dbafac1ef9f03d6	0	by	Aditya Graphical	Low poly Passenger Train
+railcar	motor coach, diesel railcar, small train	length=14 turn=-90	3.5x3.6x14		121922992c4c44c9a121a40c82c79382	74	by	voxellation	CD810 motor train
+tank-wagon	oil wagon, tank car, tanker wagon	length=18	2.8x4.1x18		393f650bd76d4f269126571c42560730	27	by	NIKCORE	Cistern , eight-axle oil tank
+goods-wagon	open wagon, coal wagon, freight wagon, hopper car	length=17	2.9x2.9x17		1b10aeaa977346c3b38bb2d724703c6c	63	by	PURE_VENOM	Open Top Hopper Car
+station	railway station, train station	width=30	30x12x22		33cb2ead0c3b4f34a2f04d88ab30da0a	150	by	simple and extensive design	Old Station (industrial building series no:1)
+# Kitchen
+frying-pan	pan	length=0.48	0.28x0.059x0.48		127e434667c54313b9a9300404f7f8bd	85	by	Aullwen	Frying Pan Ø28cm
+kettle	electric kettle	height=0.24	0.23x0.24x0.2		41d1fffe051a41ac8956bf73a2a7674b	40	by	patrikti	kettle
+old-kettle	tea kettle, whistling kettle	height=0.22	0.1x0.22x0.14		300a051bd82d49749be1dcf53fb97411	158	by	TwoMun	cast iron kettle
+fridge	refrigerator	height=1.65	0.82x1.6x0.71		2071bda681b642218b6829b82e4fd93b	77	by	Glowbox 3D	Refrigerator - Grey Polished Metal
+mixer	mixer grinder, blender	height=0.4	0.24x0.4x0.19		28a203c1ca3c41ca8a45ae79b0d8509e	144	by	giga	Blender
+microwave	microwave oven	width=0.5	0.5x0.31x0.44		3421e492257f40959859104f46128304	73	by	MustafaYerebasmaz	Microwave Oven
+toaster	bread toaster	width=0.3	0.3x0.31x0.14	Animation 12.5	d35d4c4065494d1687d06aa7353f6d79	116	by	3d_alone	toaster
+knife	kitchen knife	height=0.3	0.017x0.3x0.026		b71cea598155484cbca74c09cd4d55bb	48	by	Javier González	Knife
+plate	dinner plate, thali	width=0.26	0.26x0.021x0.26		bafce5277aa84954935da388ac423dda	150	by	joaoribeiromarques	Plate
+broken-egg	cracked egg, egg yolk	width=0.045	0.045x0.076x0.048		c300a037b0e24c4aac12e1c5ec2caaee	44	by	owenroberts	Egg
+onion	red onion	height=0.08	0.073x0.08x0.073		1eb9bc82080f4d9a98ad696f26ab1576	56	by	rhcreations	Onion
+potato	potatoes	length=0.09	0.075x0.086x0.09		e5184bb3bf2a455c8872e759bb97e13b	70	by	Arthur.Zim	Low Poly Potato Game Ready
+tomato	tomatoes	width=0.07	0.07x0.075x0.07		a64e1ac7f8c44821bbc365f0581d95b2	107	by	rhcreations	Tomato
+cut-tomato	tomato slice, half tomato	width=0.07	0.07x0.051x0.075		f8564545b9f449d9a796fbae15649e42	90	by	Meow-Vortex	Handpainted Lowpoly Tomatoes
+chilli	chili, chilli pepper, red chilli	length=0.09	0.017x0.029x0.09		220d80c0d9a9402aabfe945982251ad6	141	by	kabage	Red Chili Pepper
+milk-bottle	bottle of milk, milk	height=0.24	0.083x0.24x0.083		5d2fa3a3260d4a4d96165c4b29880e24	148	by	Valger	A milk bottle.
+clay-pot	matka, earthen pot, water pot	height=0.35	0.32x0.35x0.32		2b38725953174b31abe1d1fd95f6dc9c	10	by	sm_sahil	clay pot (photoscanned and remeshed)
+tea-cup	cup of tea, chai cup	length=0.15	0.12x0.074x0.15		54d1cfdc6ae541729754b6f9be0496f7	124	by	chung_the_artist	England Tea Cup
+lemon	nimbu	height=0.075	0.054x0.075x0.054		a9ad524322c047b4808a79bae2f94c95	117	by	daigan	Lemon
+tap	water tap, faucet	width=0.15	0.15x0.14x0.059		8de97dab517e4077b73fc56bd7ce6838	33	by	dianawieting	Faucet
+sink	kitchen sink, wash basin	width=0.8	0.8x0.81x0.81		73bda35b6e7a499a80427fc1b049b192	77	by	Andrew.Mischenko	Simple Sink
+rolling-pin	belan	width=0.4	0.4x0.073x0.074		a36f858f873643a3b2d9e87b0fb403ff	37	by	IronEqual	Rolling pin from Poly by Google
+bread-slice	slice of bread, toast	width=0.11	0.11x0.0093x0.1		fbc91465203845f7a42b972b80a9c435	25	by	Liam kendall	Slice Of Bread
+bread	loaf of bread, bread loaf	length=0.22	0.12x0.11x0.22		d00ac2ab2cb54ec2bec21de91778f0a2	14	by	lakawaka	Bread
+bowl	katori	width=0.15	0.15x0.07x0.15		9cd840dafdc24fd6a800fe33cc3d4488	54	by	dimeurz	Bowl
+ice-cream	ice cream cone, softy	height=0.16	0.074x0.16x0.078		22296c115d064f89bee065d5d6082a90	116	by	MIKErowaveoven	Ice-Cream
+garlic	garlic bulb	width=0.055	0.055x0.058x0.053		65c61cd8b9be4d7eb66c201833cb7765	32	by	Meerschaum Digital	Garlic (Game Ready / 2K PBR)
+ginger	ginger root	width=0.12	0.12x0.061x0.12		a5923998c60547c7a7887f11f2f2088d	80	by	insomnia333	[3D-Scan] Ginger Root
+carrot	gajar	height=0.2	0.047x0.2x0.046		326640737f324e3a9c68fc23ffee4993	76	by	SuperMopsek	Carrot
+corn	maize, corn cob, bhutta	height=0.22	0.11x0.22x0.093		5b84834cf9e846f1b289b2fe8909110a	18	by	Julian Ramos	Corn
+popcorn	popcorn tub	height=0.24	0.16x0.24x0.2		76276af669454d3585072a41056f1bcd	5	by	Broccoletto	Popcorn bucket
+pizza	round pizza	width=0.3	0.3x0.027x0.3		23ddac5a352e488da455da7e6f3c3cb5	82	by	Jeremy E. Grayson	Pizza
+burger	hamburger	width=0.11	0.11x0.086x0.11		b0a20ac5a08f476bb2fd4115192cbd89	20	by	Wolfram9	Burger
+burger-layers	exploded burger	height=0.3	0.14x0.3x0.14		c2e96dd0962240d2ab81d0b02d698216	38	by	isbl	Burger Dissection
+coffee-cup	cup and saucer, coffee mug, mug	width=0.15	0.15x0.064x0.15		992750b0df674378989fa915b0688ce1	94	by	AHMED KCHIKICH	Coffee Cup
+teapot	tea pot	height=0.17 turn=90	0.26x0.17x0.17		720803dc59a54590be644537b462befa	85	by	dendromery	Teapot
+thermos	thermos flask, vacuum flask	height=0.27	0.063x0.27x0.063		20b8a339d64a40bfaabc9583b1148ef4	57	by	Skript47	Thermos (Hight Poly)
+# Road
+car	hatchback, small car	length=3.7 turn=180	1.7x1.5x3.7		84616620ca984f908daab7a3aab1bb29	142	by	01eksandr	ZAZ Tavria
+suv	jeep	length=4.4	2.2x1.9x4.4		b919f6125e0e42d999d27d3a8aa5c0be	156	by	Nirvana Studio	Stylized SUV Car
+sedan	taxi car, saloon car	length=4.6 turn=180	1.9x1.4x4.6		41dbc827790b4d67a75d1a41db6f6ae4	148	by	Albn	Lowpoly Car - Saab 900
+old-car	classic car, vintage car, ambassador car	length=4.7	1.8x1.5x4.7		784ffea507354f70adf94d7fe0fd4b2a	92	by	KrStolorz	(Low-poly) GAZ-24 Volga (free download)
+van	minivan, delivery van	length=5	2.5x1.9x5		c07ae5e9ed614152a72acbed1026ffb9	136	by	AirStudios	Low Poly White Van
+pickup	pickup truck	length=5.2 turn=180	2.3x2.1x5.2		de5b3f50a0e94dbf98be9584e01201ed	119	by	Aditya Graphical	Low poly Pickup truck v3
+bus	city bus, public bus, red bus	length=10	3.6x3.1x10		5c8b8d30a37543feae428846484d316b	74	by	Scuderia Morello	LowPoly Bus
+truck	lorry, semi truck, trailer truck	length=14	3x4x14		eda924f23ba04cd5b1e5160abf2320fa	86	by	ROY	Truck
+garbage-truck	trash truck	length=8 turn=90	2.9x3.8x8		5d505fdbcc594cb3b3f1b30be8240ad7	30	by	Lung_ong	Garbage Truck
+tipper	dump truck, tipper truck	length=8	3x3.2x8		781c616da8f44982a59cb3fc3fa67f98	147	by	ElectroNick	Dump Truck
+tanker	tanker truck, fuel truck, oil tanker truck	length=9	3.5x3.8x9		0bfeafdb2eb94612ad89ea2e794cf249	117	by	ezbreneman	Tanker Truck
+auto	auto rickshaw, tuk tuk, rickshaw	length=2.7 turn=180	1.6x1.7x2.7		51e82b5a013e4eb182a5ba69cef13b5a	25	by	IanWhittaker	Autorickshaw1
+motorcycle	motorbike, bike	length=2.1	1x1.1x2.1		e3b206f98af4430e980d4f614c844c74	112	by	Ervinas	Motorcycle
+scooter	scooty	length=1.75	0.99x0.94x1.8		5e9b5072b2224ba982366490ad5f31d9	82	by	Nadia Ribitis	Old Scooter
+bicycle	cycle	length=1.75 turn=-90	0.5x1x1.8		197dd882a69846e0825e80566996cbba	120	by	TheDrone	Bicycle
+tractor	farm tractor	length=3.6 turn=-90	2.5x2.4x3.6		278fc1e0516c401eba358d3aa2e55635	87	by	le0tard	Tractor
+road-roller	steamroller, compactor	length=5	2.3x2.9x5		4161e42aaf9a48afb7c8938609f8ca5a	112	by	gurugugnola	road roller
+excavator	digger, jcb	length=9 turn=90	3x5.3x9		f870526642e14e4b9a8b9999cfa71a66	19	by	KI NG	low pôly excavator
+loader	wheel loader, front loader	length=7 turn=-90	2.6x2.9x7		d2190b455c064dffaf3c8c72e10b982c	115	by	RhymOne	Load Mic
+bulldozer	dozer	length=5 turn=180	2.9x3.8x5		dfb95eccec4d48ac93dd5ef58667d9d5	131	by	vsevolod2105	Bulldozer
+forklift	fork lift truck	length=3.8	1.2x2.2x3.8		8ab650b3982243f8b661142de50f79c9	149	by	Ricardo Sanchez	Forklift low poly
+fire-truck	fire engine, fire brigade	length=10 turn=180	3.3x2.8x10		e0fadd42bd3b448eaa0eb660764c170a	107	by	codexito	Fire Truck
+tyre	tire, car tyre, car tire, car wheel	height=0.63	0.63x0.63x0.21		5292252ccddc48019db1b60939020473	22	by	SusanKing	Used tire / tyre
+tractor-tyre	tractor tire, big tyre	height=1.5 turn=-90	1.5x1.5x0.57		2155e7ba7d4d4e50a981bd5cb4340364	143	by	Kyle Burton	Tractor Tire
+steering-wheel	car steering	height=0.37	0.37x0.37x0.058		0b77970f7f984ce8ac5c0a03ed1fa1a8	137	by	Snowforge	steering wheel
+traffic-light	traffic signal	height=0.9	0.29x0.9x0.36		d8a64bf6320b489ca6aabc02001722cb	121	by	Kenetics	Traffic Light 12in
+street-lamp	street light, lamp post	height=8	3.2x8x1.1		39ca884f1026449e8d2b8e353128ee46	8	by	RealityDaemon	Streetlight
+petrol-pump	fuel pump, gas pump	height=2.2	1.1x2.2x1		cd89c52aeaf1406cb0944100d4ed6776	7	by	alvaro932	Gas pump
+fuel-nozzle	petrol nozzle, fuel gun	width=0.3	0.3x0.19x0.037		5343a980106c41609a4ba34786d8a088	74	by	ghostbusterjeffrey	Gas Pump Nozzle
+helmet	motorcycle helmet, bike helmet	length=0.33	0.29x0.28x0.33		1d489db9cdc24161a7537926a20bb17b	71	by	djengala	motorcycle HELMET
+cone	traffic cone	height=0.7	0.47x0.7x0.47		8cdac192abd044988c314eeb6377a3a0	123	by	PT34	Traffic cone (Game ready)
+crane	tower crane	height=40	37x40x10		3fdc88f84d8344dfaf66daa780230ce5	61	by	sleepy_cosmonaut	Stubby Crane
+engine	car engine, motor engine	width=0.8	0.8x0.67x0.93		f4ea44761acc43a1b4839c2941e7dd4b	153	by	DiccChops	Engine
+piston	engine piston	height=0.24	0.15x0.24x0.2	ArmatureAction.001 1.79	3065b97a62634e4b9cca330011777960	142	by	kirillchop	Piston rigged
+spark-plug	sparkplug	height=0.085	0.021x0.085x0.021		049df1e62c064b31ba6df5a0b8c6a562	53	by	mr.barbados	Spark Plug
+car-battery	lead acid battery	width=0.24	0.24x0.18x0.15		4cab1d1dfcb54ab79230a0a8d44a087e	68	by	hoschu	Battery
+# Home
+ceiling-fan	fan	width=1.4	1.4x0.47x1.5		248884e257684068bc4e6704f12f8735	41	by	VanadiumStudio	CeilingFan
+table-fan	electric fan, desk fan	height=0.5	0.4x0.5x0.24		7115685c28d141ffa65fecc3ee1838b1	0	by	anurag.anand	Table Fan
+ac-indoor	air conditioner, split ac, indoor unit	width=0.9	0.9x0.26x0.27		777cbe0d26aa4f1588050419ec24f4e4	159	by	Daniyal Malik	Air Conditioner
+ac-outdoor	outdoor unit, ac compressor unit, condenser unit	width=0.85	0.85x0.55x0.53		84c4e55948414c6db2473da7b6e9cbb7	65	by	Karthik Naidu	Air Conditioner Low Poly Textured Game Asset
+washing-machine	washer	height=0.85 turn=-90	0.6x0.85x0.52		5ee9aa73c0344183ac2b14355b32e5ed	15	by	metrosp	[Stylized] Washing machine
+room-heater	electric heater, space heater	height=0.45	0.39x0.45x0.29		7b35843ab9364ca695f11224698efabe	23	by	Tom Seddon	space Heater
+tv	television, flat screen tv, led tv	width=1.2	1.2x0.72x0.26		6283a5c2f9834d43beea422e5f077aff	17	by	Dacoher	Tele
+laptop	notebook computer	width=0.33	0.33x0.2x0.39		9a960986f0cc49f99a0afdfb486ec859	97	by	codyseibert	Laptop
+phone	smartphone, mobile phone, mobile	height=0.16	0.073x0.16x0.0085		90a952e6345e4cbb8a8fb32067453fb6	97	by	OrbArts	Smartphone Highpoly
+router	wifi router	width=0.24	0.24x0.23x0.19		fc90c018647c4fd1a3a9f62559bf67f0	109	by	Grand Dog Studio	3D Router
+remote	remote control, tv remote	length=0.18	0.046x0.017x0.18		212d33f6b5904bed965a87b018325b26	64	by	Bastien FLORIAN	Remote control
+speaker	loudspeaker	height=0.6	0.38x0.6x0.3		a9af14bb4c314a2fbc857796c71f8d83	18	by	Joe Roechow	Speaker
+radio	old radio, transistor radio	width=0.36	0.36x0.2x0.16		9702c1f49821454a9a8ca8228793df38	88	by	arkhive.studio	Radio
+microphone	mic	height=0.24	0.077x0.24x0.077		9c8483481a134ecf84d3864b45faca6a	8	by	spookyghostboo	Microphone
+headphones	headset	height=0.2	0.23x0.2x0.1		92db3a350c8949dc802b888ca86d444c	60	by	SSOŠ Grafici Postupimska 37 Košice	Headphones
+camera	dslr camera, photo camera	width=0.14	0.14x0.074x0.077		462ff4e83a154f8490cdbe5b33007cc8	142	by	JoaoNunes	camera
+cpu	computer chip, processor, processor chip	width=0.04	0.04x0.0037x0.04		94f962a2866344ceb01ce4e6ba9069c6	5	by	Diego G.	Computer Processor
+cpu-cooler	heat sink, processor cooler	height=0.15	0.078x0.15x0.12		672a0a74a98c452a862016bee99f3579	136	by	Fochdog	CPU Cooler
+hard-disk	hard drive	height=0.147	0.1x0.15x0.013		1ed2e3560e854fe2a2c028aa85ba8d6e	145	by	Diyah Yustiana	Harddisk
+satellite-dish	dish antenna, tv dish	height=1	0.83x1x0.83		01659373a49d4ff29e6b99abd3b734ce	0	by	Loquacious_Lemming	Satellite Dish
+alarm-clock	clock	height=0.17	0.12x0.17x0.06	Armature|ArmatureAction 598.33	f99cc5d1e24a479796e8d0661a600582	139	by	Blender3D	Clock Animated
+wristwatch	watch, digital watch	height=0.06 turn=-90	0.11x0.06x0.076		63e67b020cd349e89c3a506a513c1108	48	by	HippoStance	Digital Wristwatch
+stopwatch	timer	height=0.07	0.06x0.07x0.017		0f5f943348a44039bdafe002db4f85e0	109	by	Jordan Holm (10790501)	Stop Watch
+hourglass	sand clock, sand timer	height=0.25	0.16x0.25x0.16		a2cdf40f331a4cb1a3722f995df5f293	124	by	Anette Rana	Hourglass
+sofa	couch	width=2.3	2.3x0.76x0.96		80edec2de8c04a4fb335a48b550a2336	6	by	Urpo	Sofa
+bed	double bed	length=2.1 turn=-90	1.6x0.95x2.1		54325d61e5154117ae3038036487b7a1	67	by	Akshat	Modern Bed
+office-chair	chair	height=1.15	0.57x1.1x0.65		b8c382798cdf473b86ed497a34770b35	133	by	Dogukan	Chair
+table	dining table, wooden table	height=0.75	1.5x0.75x0.9		132b635ab00748ab905bbc279497d6d9	125	by	TheDrone	table
+door	wooden door	height=2.1	1.2x2.1x0.18		b1a2328c3af342adae6da2acc45ee3fb	147	by	Ronald Hessens	Simple Door
+mirror	standing mirror	height=1.6	0.95x1.6x0.39		63e6f5b2ee464f8ba40d3549021e0a12	90	by	saintkastiell	Mirror
+bucket	plastic bucket, red bucket	height=0.28	0.34x0.28x0.33		cb484683659d465796ed5af8664cf58f	92	by	plaggy	CC0 - Bucket 3
+matchbox	box of matches	width=0.055	0.055x0.0098x0.03		735f7039f2f84c8eb48ecea13967b1ca	102	by	Ya	matchbox
+candle	burning candle	height=0.22	0.17x0.22x0.14		2adb29a6a0804da9bb617b9b86fdf54a	30	by	TrentPierce	Melting Candle with Flame
+umbrella	chhata	width=1.1	1.1x0.9x1.1		cd12747a36c54cce8befd8faa2f2dee0	131	by	Diccbudd	Umbrella
+shoe	running shoe, sports shoe, sneaker	width=0.29	0.29x0.11x0.11		bc6c5204b9374c17abd5e2ae97fe8744	119	by	jothieswaranr	Blue Shoe
+toothbrush	brush	height=0.19	0.017x0.19x0.019		4393f707e4d84f0bbe7c5480c974dc1c	56	by	jiuyue	toothbrush
+toilet	western toilet, commode, toilet seat	height=0.78	0.44x0.78x0.62		24d1b493899d407780140688abae19bc	38	by	Xill	Toilet
+bathtub	bath tub	length=1.6	0.65x0.47x1.6		674b6c07743e4f569d4b745949d1a0f1	137	by	Henry VIII	Bath
+shower	shower head, bathroom shower	height=1.2	0.62x1.2x0.32		c1278c38a0d345219ad3e04ad2fe0007	21	by	Zuckergelee	Shower (middlepoly)
+iron	clothes iron, press iron	width=0.28	0.28x0.34x0.33		529c5b418079441e8a29cb05efda83e3	124	by	marimor	Iron XYZ
+sewing-machine	tailor machine	width=0.4	0.4x0.3x0.14		58de43d2ae934e12a116ae6af412ab50	81	by	Karatecake69	Sewing Machine
+scissors	pair of scissors	height=0.2 turn=-90	0.15x0.2x0.0097		b0fdda96fcb94002b8be3077f5b95299	41	by	Ts3009	scissors
+padlock	lock, taala	height=0.08	0.047x0.08x0.031		808d6f532c5b4b28bccd4e7a21003176	42	by	Wolf	padlock
+key	door key, chabi	width=0.07	0.07x0.021x0.0057		a581e145e3f749709209f9241bf00871	44	by	skghost	Key
+dustbin	trash can, garbage can, waste bin	height=0.7	0.5x0.7x0.48		974a60efe4c142a0adfa04adc9a10e84	42	by	bullwa	Trashcan1
+ladder	wooden ladder	height=3	0.79x3x0.36		ce26b3228816472fac46366a560b488d	118	by	FrankCrossNC	Ladder
+spectacles	eyeglasses, reading glasses, chashma	width=0.14	0.14x0.034x0.13		e009982029d84569b653614784e0457d	77	by	Dokono Kinokoda	Glasses 2
+school-bag	backpack, bag	height=0.48	0.3x0.48x0.24		5655596f9efe47deb09df57a79b44e04	35	by	typhomnt	Backpack
+pencil	lead pencil	height=0.19	0.011x0.19x0.011		8b0f41f8b2dc475ca0083f381abc54bd	58	by	jablazinb	Pencil
+calculator	pocket calculator	height=0.15	0.12x0.15x0.0093		054be0c3f09143f38c4d8038eb2588c6	0	by	Yanez Designs	Calculator
+school-desk	desk with chair, school bench	width=1	1x0.82x1		a74180ee97bb4917b24cd48580663b44	138	by	barism09	School Desk
+blackboard	chalkboard	width=2	2x1.6x0.35		c4d037243de9441aa5aa7e8f30cdae39	102	by	EvieMarie	Chalkboard -Stand Alone with Dark Cherry Frame
+gift-box	gift, present	width=0.3	0.3x0.38x0.34		177ff2ea25214145a708301b2657c529	51	by	Aaron XR Dev	Giftbox
+shopping-cart	shopping trolley	height=1	0.6x1x0.94		fc4cb15fefb44f23bb6b0cd2e8aa1609	142	by	Pr2Hack	Shopping_Cart
+guitar	acoustic guitar	height=1	0.35x1x0.1		de46e20e79b247238b8c374ae42166b5	28	by	Thomas Koenders	Guitar
+kite	patang	width=0.6	0.6x0.76x0.18		629bd0dcdce5411b846615fe56145b03	58	by	Joawnpaard	Kite
+balloon	party balloon, gas balloon	height=0.33	0.081x0.33x0.081		78b1016e1a38434b8f4d5741b1f0720c	147	by	Lydechaser	Balloon
+# Tools and machines
+hammer	hathoda	height=0.3	0.1x0.3x0.035		291f15c9c1754e4084a5655783efcbd8	134	by	Anil Bhardwaj	Hammer
+spanner	wrench, open end wrench	width=0.2	0.2x0.087x0.041		2734161713be4f97b9aa88c7c39e9e0a	27	by	takeboncog	Low poly wrench
+adjustable-wrench	adjustable spanner, monkey wrench	width=0.25	0.25x0.099x0.092		0ac105eb165c40aba9dab37c0615bb17	122	by	roelant.steven	Wrench
+screwdriver	screw driver	height=0.22	0.029x0.22x0.029		e6b725998e194b7bb770950b57b78a87	99	by	Anastasia.A.N.	Screwdriver
+drill	drill machine, power drill	length=0.26	0.05x0.19x0.26		da309385cf004c469f89cf4f0267f796	108	by	LysaghtC	Simple Power Drill
+saw	hand saw, aari	width=0.55 turn=-90	0.55x0.17x0.018		61a75f6ba72b4fea882cd16e357dba6c	147	by	rhcreations	Saw
+shovel	spade, fawda	height=1.1	0.29x1.1x0.19		ffa191ffe355485487b6231970c81ace	41	by	Oleksandr Pelypenko	Shovel
+screw	wood screw	height=0.05	0.021x0.05x0.021		407a4e705558487abc450a8eb05fea01	156	by	XialiMu.Bell	Just a screw
+nut-bolt	nut and bolt, bolt	width=0.075 turn=-90	0.075x0.05x0.049	NutAction 6.25	796eb62d20bc41009a3f9990bf1ab5a4	39	by	shahrukh7587	Nut Bolt Animation
+spring	coil spring, metal spring	height=0.12	0.064x0.12x0.064		4a2519f67a97499aabc1c2a228a69166	76	by	meetmehta156	Spring
+gear	cog, gear wheel	height=0.12	0.095x0.12x0.11		99eba38fd9764ca4b263d62a96418948	143	by	trofitec.by	Gear
+bearing	ball bearing	height=0.07 turn=-90	0.07x0.07x0.021	Take 001 10	7bfeee3eecc54695bc5e27c4d875a984	113	by	Sergey Koliadintsev	Bearing
+electric-motor	motor	length=0.4	0.31x0.36x0.4		66b2ea9eb6e5468d91d814395036a537	98	by	Scarecrow_original	Electric Motor
+water-pump	motor pump, pump	width=0.55	0.55x0.32x0.21		8654c66cfebe43f4a14ebd24eb446440	46	by	coufal	Speck Badu Magic
+hand-pump	handpump, water hand pump	height=1.5	1.2x1.5x0.35	Take 001 3.33	5212c56e65f648d48a92526dc993ec11	75	by	andrea.notarstefano	Water Pump
+valve	ball valve, pipe valve	width=0.12	0.12x0.051x0.027		cfc4fba5cecd441783cb33f93a1fcc55	22	by	Miljan Bojovic	Water Pipe Valve
+pressure-gauge	gauge, pressure meter	height=0.1	0.1x0.1x0.1		95cf5b63b15549a2a173bb480577b6a9	120	by	takeboncog	Pressure gauge
+boiler	cut open boiler, steam boiler	height=6	4.8x6x0.73		2d22607a058b43e1995ec493666c4bd8	28	by	ravindra.mohan09	BENSON BOILER
+fire-extinguisher	extinguisher	height=0.55	0.3x0.55x0.16		8b52b1f4c4c44bb9866146f60dbe534c	150	by	RED2000	Realistic Fire Extinguisher
+fire-hydrant	hydrant	height=0.8	0.39x0.8x0.37		1d74e6c3d0a1417fa0b45ee8baf032ae	6	by	Spellkaze	Fire hydrant
+solar-panel	solar plate, solar cell panel	width=2 turn=180	2x1.7x0.84	Take 001 20	0f5a6f5205a94b66a73b6fbef923f4a3	60	by	Joel From	SolarPanel
+pylon	electric tower, transmission tower, power line tower	height=35	18x35x8.9		5bc9e49be13b4803aed3c25e87bb4486	9	by	rhcreations	Pylon
+crate	wooden box, wooden crate	width=0.8	0.8x0.8x0.8		bcb39abdfaa74f4a92838c008b904393	100	by	oooFFFFEDDMODELS	Crate
+barrel	wooden barrel, drum	height=0.9	0.75x0.9x0.75		bbcd5ba505c541f59b3e286e9abf3f4e	82	by	Mateus Schwaab	Barrel
+compass	magnetic compass	width=0.07 turn=-90	0.07x0.09x0.17		c7448070b8c544608976f47b43a063ec	100	by	Balen96	Compass
+magnet	horseshoe magnet	height=0.1	0.093x0.1x0.022		14f17cd9b48f4fe89aea6e69f80980d2	7	by	aidanp	Magnet
+thermometer	temperature meter	height=0.2	0.13x0.2x0.011		5ef4251b270c4997aca6931a094f9621	27	by	Medical.Gallery Graphics	Thermometer
+microscope	lab microscope	height=0.35	0.25x0.35x0.23		5601480d04ed473296dd3d6a56d5df7a	113	by	AkuVai	Low poly Microscope
+telescope	astronomical telescope	height=1.5	0.56x1.5x0.87		7220b6283360440fbbf8ccff08e25a7f	0	by	Francesco Coldesina	Telescope
+drone	quadcopter	width=0.35	0.35x0.091x0.34		c63dce91ac214d56888307f74f98cc57	63	by	ibellinc	Textured Drone
+# Animals
+elephant	hathi	height=3	2.1x3x4.5		6eb0b6ef28e94f5bad9e4ac795c1d85d	118	by	dinomaster	elephant
+cow	gaay	length=2.4	0.6x1.2x2.4		99d333e3b4e4470a8d7d38436489c001	42	by	Josué Boisvert	Cow
+buffalo	bhains, water buffalo	height=1.5	1.3x1.5x2.9		14d376df3070448ba82e423c2392057b	16	by	hendrikReyneke	Buffalo
+goat	bakri	height=0.8	0.26x0.8x1.2		2624ac2ce2364930ba2d5f70eb7aa1ea	49	by	hendrikReyneke	Goat
+sheep	lamb	height=0.8	0.4x0.8x1.3		67abff7459f34afca11e3effab62c761	85	by	hendrikReyneke	Sheep
+pig	hog	length=1.4	0.39x0.7x1.4	All Animations_skeleton #0 10	6d78fe9cec03483ba6d3e4ff30dc6265	23	by	BojanBabic	Pig
+horse	ghoda	height=1.9 turn=45	0.84x1.9x2.4		29a679df4a014b55a9476b520b430895	82	by	nikita	Horse
+camel	oonth, dromedary	height=2.2 turn=-90	0.83x2.2x2.7		44ef2ea4b50a49e395e5e3ebbdc99f98	38	by	omarme37	camel
+dog	street dog, kutta	height=0.62 turn=90	0.2x0.62x0.66		10f72adc3c5f4e6db3322963d73e14ee	19	by	Andy Andy	Dog
+cat	billi, house cat	length=0.46	0.11x0.46x0.46	Triceratops ArmatureAction.001 2.71	7239efeec7104dc3af46a8842a66aec0	47	by	rhcreations	Cat v1.0
+rat	mouse, chuha	length=0.35	0.086x0.11x0.35	Armature|Iddle 1.38, Armature|Walk 1.04, Armature|Run 0.42, Armature|Eat 0.63	978e06562faa4c95b842d451ed23338c	130	by	Mateus Schwaab	Rat
+rabbit	hare	length=0.4	0.18x0.34x0.4		073eef14ae3c4d06808498c3ba895e67	81	by	Dakota.Hinkle	Rabbit
+monkey	bandar	height=0.6	0.49x0.6x1.1	Monkey-Free_TempMotion 4.98	a7005fad11824d4199b952f45384d226	75	by	animated3d.us	Monkey- Free
+tiger	bengal tiger, bagh	length=2.8	0.86x1.5x2.8	Run 0.53	31a8aaef0f604c84bdb08f9e687c86be	86	by	CyberDriger83	tiger
+lion	sher	length=2.6	1.1x1.6x2.6	Animation_Armature 15	631fb5815e4848a5b9529d99ebbf7051	124	by	dinomaster	Lion animation
+bear	brown bear, bhalu	length=2	0.77x1.4x2	metarig|metarigAction 8	ce0d5eb86cf5459bb6bd20244cb44b27	127	by	Nyilonelycompany	Bear
+deer	hiran	height=1.4	0.44x1.4x1.2		0523afd3e60c42119a726fc6c52eedbc	0	by	dinomaster	deer
+giraffe	jiraf	height=5 turn=90	0.92x5x3.8	metarigAction.003 18.67, metarigAction.004 22.42, metarigAction.005 15.96	fbc2566f648d46a8b28624c9cf9fb218	48	by	tim.a.schmitz	Giraffe
+rhino	rhinoceros, genda	length=3.6 turn=-90	1.1x2x3.6		8e10b3acb81843f39a22c4ddd38c5f26	31	by	dinomaster	rhinoceros
+hippo	hippopotamus	length=3.6	1.3x1.8x3.6	Hippo_Armature|Iddle 1.38, Hippo_Armature|Iddle1 3.5, Hippo_Armature|Iddle2 6.25, Hippo_Armature|Walk 1.67, Hippo_Armature|Walk1 1.33	e3244268216244808d2603d23ef37310	14	by	Mateus Schwaab	Hippopotamus
+kangaroo	roo	height=1.5	1x1.5x2.5	kan_idle 9.96	b9c8518e06804043b4479eb3e73894f1	83	by	dinomaster	Kangaroo animation
+bat-animal	bat, flying bat, chamgadar	width=0.35 turn=-90	0.35x0.15x0.13	ArmatureAction 0.43	8719886cf8f645ca9d53d766976baf9c	42	by	Dzimge	Bat
+hen	chicken, murgi	height=0.4 turn=-90	0.14x0.4x0.38		fef7c1969ee2420ea0e1481c3b4e6ec0	126	by	polyplant3d	chicken
+duck	mallard	length=0.5 turn=-90	0.2x0.47x0.5		278d7637c0da43058ae6bc06b0b99bf2	140	by	Chaitanya Krishnan	Duck
+crow	kauwa	length=0.45	0.15x0.27x0.45		45a169ef98804f06a9b7a4af1a04d6f9	111	by	zixisun02	Crow
+pigeon	kabootar, dove	length=0.33	0.13x0.24x0.33		24f3f2176281407ea551a53aef18948e	126	by	jmarco2000	Pigeon Low-Poly
+sparrow	gauraiya, small bird	width=0.22	0.22x0.17x0.15		fc347fa4d3b84a3c99df887a36c4e2fe	3	by	hendrikReyneke	Sparrow
+parrot	tota	height=0.3	0.2x0.3x0.21		92e36afa506e492eabc12b6fd34c45c9	7	by	fakepad	Parrot
+owl	ullu, barn owl	height=0.36	0.18x0.36x0.21		19c989a6681145bc999c332699eb852e	81	by	Innovation Studio	Common Barn Owl
+eagle	cheel, hawk, kite bird	width=2	2x0.7x0.79		fbcbdaab9c3245de97df48ae6a19f789	26	by	hendrikReyneke	Eagle
+flamingo	pink bird	height=1.3	0.38x1.3x0.8		b363f8f4f7394ddb9d5b3a337f2f7fc7	105	by	muppe5	Flamingo
+ostrich	shutur	height=2.3 turn=90	0.45x2.3x1.1		ab949cc33dfc4c06a7b79bbf8709ebe6	64	by	juansalasheredia	Ostrich Less LP
+penguin	emperor penguin	height=1.1	0.72x1.1x0.86		17da41600fe64bcc9c5c79d4550a7cfa	24	by	11190gh	low poly emperor penguin
+crocodile	magarmach, alligator	length=4 turn=180	1.2x0.6x4		a1477140d1b94982bf37de25c76b9ede	47	by	renceed	Crocodile
+cobra	snake, saanp, naag	height=0.5 turn=-90	0.54x0.5x0.69	Bite 2.37, Attack 4.8, Attack2 2.97, IdleLoop 9.33, CircleBite 4.3, GetUp 3.3	b15833b5d1314dce8cdc297cb5dd6c0f	139	by	Miguelangelo Rosario	Cobra
+gecko	lizard, house lizard, chhipkali, wall lizard	length=0.16	0.054x0.034x0.16		06351a567b704c88a5a79a1d518e2173	118	by	Asia Matusik	Gecko
+chameleon	girgit	width=0.35	0.35x0.21x0.27		3877371976754df68d2b93a181bd4893	140	by	Abner Wu	Chameleon
+tortoise	turtle, kachhua	length=0.35	0.23x0.21x0.35	Turtle-Free_TempMotion 2.48	4e3fa4ffa1b94165b76c9fd50ac2c2d0	55	by	animated3d.us	Turtle- Free
+sea-turtle	swimming turtle	length=1.1	1.2x0.29x1.1	Animation_Armature 15	161e0529cd064993984fe5eee42105dc	96	by	1674143	Turtle
+frog	mendhak	length=0.08	0.088x0.044x0.08		eb219212147f4d84b88f8e103af8ea10	120	by	Bogdan_Lapitsky	Frog
+shark	great white shark	length=4.5	1.7x1.5x4.5	ArmatureAction 3.33	849e2d7080fb422faa6568fa43af1ba7	47	by	Erina eka syaharani	Shark
+whale	blue whale	length=25	7.8x5.5x25		6dd9c017d56c48e3b1d929e5ac0a469d	80	by	badanon1	Bluewhale
+orca	killer whale	length=7	3.1x4.3x7		829aba01be5441a09ebf26aefcc2c0fa	124	by	b3s	Whale
+dolphin	bottlenose dolphin	length=2.5	0.94x0.85x2.5		08a93ccc711c44d89eac6a845c927b4b	132	by	dinomaster	dolphin
+octopus	squid	height=0.8	0.94x0.8x0.99		3c0c16d6762740eab0aa539bec026771	131	by	ahmed.b	Octopus
+jellyfish	jelly fish	height=0.5	0.34x0.5x0.33		e526d118bf164b8aa8332399efa3743f	45	by	Pendemonium	Jellyfish
+crab	kekda	width=0.18	0.18x0.069x0.13		40c62bb210eb4b14a3def84461becd12	101	by	Dewa Martika	CRAB
+mosquito	machhar	width=0.012	0.012x0.0051x0.011	Take 001 3.33	120237636bc14d6fa28dbd86b1095c42	80	by	ICUC 3D	MOSQUITO
+housefly	fly, makkhi	length=0.008	0.0074x0.0036x0.008		2baa84955f704a4091a274ef4acec24a	10	by	Glowbox 3D	Low Poly House Fly (Diptera)
+bee	honeybee, honey bee, madhumakkhi	width=0.028 turn=180	0.028x0.011x0.018		b6dbcdac7cc34379b22ff3099fa4bf5a	138	by	Rovshan	Bee
+ant	cheenti	length=0.008	0.0055x0.0026x0.008	Take 001 2.5	322850e9020f4178a52bcd586a3c3c22	81	by	zung115	Ant
+spider	makdi	length=0.04	0.03x0.01x0.04		40ba61f23bf04e06b8a94fa55f96c1ad	79	by	Filip	Free little spider
+spider-web	cobweb, web	height=0.4 turn=90	0.4x0.4x0.0014		a3ab615729e945e48676774f54cfc370	58	by	FeartheDeer	Spider Web
+cockroach	tilchatta	length=0.04	0.023x0.018x0.04	Take 001 0.29	cead55b8aa8643d48d67240bad028592	95	by	CK	Cockroach
+butterfly	titli	width=0.11	0.11x0.085x0.016		49d5ad3857b24f10a8bfc428b4670a33	63	by	Tyler Lazzareschi	Butterfly
+grasshopper	locust, tiddi	length=0.05	0.029x0.027x0.05	Walk 3.33	781b6e287ba44977b9db3caecb377f5d	18	by	tmarsland	Rigged Grasshopper
+scorpion	bichhu	length=0.1	0.055x0.032x0.1	Area Attack 2.33, Death 0.7, Defend 0.87, Idle 2.63, Walk 0.6	4c0fd62d33ab4d2592ee0a1d985a480d	145	by	anthonyvanoo	Scorpion
+snail	ghongha	length=0.06 turn=90	0.022x0.036x0.06		71243ecf771e413199b9103b5a444b9c	10	by	rudolfs	snail
+bird-nest	nest, ghosla	width=0.15	0.15x0.062x0.14		430a2d149c49414ca66df5acfacfa4ed	118	by	Ryley Burnett	Osprey Nest Concept
+t-rex	tyrannosaurus, dinosaur	length=12 turn=90	3.7x6.9x12		c7e3c10b03c742ef9ee3ad6f08c26a8e	70	by	tinyeyes	TREX
+brachiosaurus	long neck dinosaur, sauropod	length=22 turn=90	14x26x22		d27ecbc7b58b40a084f2a1d55db65feb	32	by	jahlumen	Dinosaur
+mammoth	woolly mammoth	height=3.3	2x3.3x4		34e3e89b414b49359e4f7a06b1a3dc8b	131	by	dinomaster	mammoth
+# The body
+man	walking man, person, indian man	height=1.75	0.65x1.8x1	Take 001 1	2e17b1413acf413eb28a553b072cfd98	88	by	Denys Almaral	Male Basic Walk (30 frames loop)
+runner	running woman, jogger	height=1.65	0.54x1.6x0.81	Animation 6.67	dcb5a6a9f4654e77ad60ae3434231fad	129	by	Jan Bláha	Runner
+farmer	indian farmer, kisan	height=1.7	0.65x1.7x0.46	Take 001 2.73	6b21d1f106314bc680da315d31e03d5b	60	by	kyebaker	farmer animation
+worker	construction worker, labourer	height=1.75	0.55x1.8x0.67		9063a2bdec0a4392bf4c76f797ed74b2	19	by	edouard77	KW Man01
+baby	infant, toddler	height=0.8	0.41x0.8x0.26		912acbf0abed4f88a21710a9b0791c06	137	by	JohnDoetheModelMaker9	Baby
+skeleton	human skeleton, bones	height=1.7	0.56x1.7x0.28		ae2d84dec33542469d803e1b5ed26fbb	128	by	BojanBabic	Skeleton
+skull	human skull	height=0.22	0.15x0.22x0.19		fc20b5188e1947aaa081a2750bce9e81	23	by	rubaun	LowPoly Skull
+muscles	muscle man, human muscles	height=1.8	1.7x1.8x0.34		3c2d1c519d8941d492d7a051dcb9c230	30	by	ttl-admin	muscle
+torso	body organs, human torso, open body	height=0.8	0.8x0.8x0.19		fdf3115349304a0986b4a46e7474dfbe	88	by	hafi	Organ Tubuh
+brain	human brain	length=0.17	0.13x0.15x0.17		7a27c17fd6c0488bb31ab093236a47fb	12	by	3DRT STUDIOS	Human Brain
+heart	human heart	height=0.13	0.094x0.13x0.12	All Animations_skeleton #2 1	c0016d486862461cbd0c88f5f811290e	89	by	BojanBabic	Heart
+lungs	human lungs	height=0.3	0.26x0.3x0.16		2706caba9679481bb809f141f87d7c14	11	by	prasanth.k	Lungs
+lungs-open	lungs inside, bronchi, cut lungs	height=0.3	0.26x0.3x0.065		280b3ac71a434d909b3f30405dfbed3e	48	by	mukis	Paru- Paru
+stomach	human stomach	width=0.26	0.26x0.25x0.057		7ed21193e58244fea89bccb611019674	113	by	Celly.Devita	Stomach 3D
+kidneys	kidney	width=0.2	0.2x0.1x0.055		a6d52c51056f4291a9b5037a426395b4	73	by	JackieG1	Segmentation Kidney
+liver	human liver	width=0.22	0.22x0.15x0.055		612426f4a5f84ca2a23e10dfae3102bc	47	by	arum.kusumo.73@gmail.com	3D LIVER
+intestines	digestive system, gut, food pipe	height=0.9	0.29x0.9x0.24		9d2496ea02214506840006a1a92b321a	147	by	testdynaweb	Digestive System
+eyeball	human eye, eye	height=0.024	0.024x0.024x0.025		417cbd1aac554ea189966250b784ab6f	13	by	Alexander Antipov	Realistic Human Eye
+eye-open	eye anatomy, cut eye, inside of the eye, retina	width=0.04	0.04x0.021x0.016		b8f2a3bca4d24330aa088c029a57ac95	60	by	syasya.affandi	Eyes Anatomy
+ear	human ear	height=0.065 turn=-90	0.049x0.065x0.034		78e16787acca4761b3b6c3c255515b2b	44	by	ksu	beautiful anatomically correct ear
+head-open	cut head, inside of the head, head anatomy	height=0.28	0.22x0.28x0.26		59e3fc50a3b54e78a1719472b43216c3	7	by	580000158	Head Anatomy
+tooth	teeth, molar	height=0.022	0.015x0.022x0.015		e5ddce218ebc4d16b45b057a418c0c56	80	by	Paolo Alemani	Tooth
+hand	human hand, back of the hand	height=0.19 turn=-90	0.12x0.19x0.05	Open/Close 3.21	eae97cc2a742413cb5338ab942b12c1e	55	by	Elena FF	Hand rigged
+palm	open hand, open palm	height=0.2	0.13x0.2x0.052		26b30d91fa114254a8defeca49042434	157	by	Lassi Kaukonen	Male Hand
+foot	human foot, feet	length=0.26	0.089x0.17x0.26		faa562894ac84c58a8a89016523f2877	99	by	Sept	Foot v2
+spine	backbone, vertebrae	height=0.6	0.13x0.6x0.11		306f37556b3e40ed9fb4bbfa819f35e2	29	by	EdwinCaBe	Human Spine
+thigh-bone	femur, bone	width=0.45	0.45x0.15x0.13		1a7694bce90b4e6a95fa8b1f58fc9a78	117	by	kris_lrz	Femur 5%
+blood-cells	red blood cells, blood	width=1	1x0.69x1.5		d792dde9f01c4a6b8cfaece591c9b267	76	by	Juan Ignacio Cruz Ramirez	Globulos rojos-Eritrocito
+cell	animal cell, human cell	width=1	1x0.96x1.2		177288c8231b48c19518a67faefe827b	113	by	t.sullivan	Cell
+neuron	nerve cell, nerve	height=1	0.38x1x0.36		e2586a36897c451896c0edcfaa503e59	60	by	martina.fabricci	Neuron
+dna	dna helix, gene	height=1	0.3x1x0.3		8c326d701bef4fb2b682dd8e80e687c1	29	by	martina.fabricci	DNA
+phage	virus, bacteriophage	height=1	0.84x1x0.96		5f6374b69c254c078f4d61c7f9a7290e	19	by	valerios.yt	BATTERIOFAGO F4
+# Places
+taj-mahal	tajmahal	height=73	97x73x404		abc993c59a254e76984ab00702e828f8	54	by	choi464	Taj Mahal
+charminar	char minar	height=56	40x56x40		82603f1fe3ed4c31b37786e2bc2b63b0	152	by	Dolores	Charminar, Hyderabad
+stupa	sanchi stupa	height=16	23x16x23		594e0720ede5422eb57d56abf6d365d3	88	by	andywilson634	Sanchi Stupa
+pyramid	egyptian pyramid, pyramid of giza	width=230	230x122x230		9d95addc6878458eae8f546de7a57eee	66	by	Robin Butler	Pyramid [FREE]
+eiffel-tower	tower of paris	height=330	139x330x139		c91c6bd4f96c4bca8e983a7c4c659d22	75	by	Xillute | Dev	Eiffel Tower Low Poly
+colosseum	roman arena	width=188	188x93x147		c3d2ef72566343139fcf9d5d8cfad5dd	138	by	juanardanaz	Colosseum/Flavian Amphitheatre
+big-ben	clock tower, london clock tower	height=96	19x96x19		c2ed34bbca494045b0a35ffd774364dc	138	by	firedragon1109	Big Ben
+leaning-tower	tower of pisa, pisa tower	height=57	65x57x65		8efa4f8b34d042d78b1512fc5135eb1f	10	by	zhmdlmag	Minimalistic Pisa Tower
+statue-of-liberty	liberty statue	height=93	28x93x23		de104ba657a14df099bde10cd9bbf4f2	37	by	Crafteri	Statue of Liberty
+stadium	sports stadium, cricket stadium	length=250	177x70x250		787eee9d47f0440ba9491b9e9ed14606	68	by	adishah	Stadium
+farm-house	house, village house, small house	width=9	9x7.1x6.7		ee792a21ec6744d9a5488118b1a88750	79	by	MaX3Dd	Farm House
+building	apartment building, flats	height=20	27x20x18		ccee05071ce64524adf1c28648e90ac3	156	by	Ali haghshenas	Building Game-Ready!
+skyscraper	tall building, tower building	height=200	109x200x54		8c141fda071f4f6a927f4d7047f48ec7	48	by	VertaScan	Skyscraper Tower
+factory	plant with chimneys, power plant	width=70	70x92x85		a5e53371d0804162bd45cf05956da358	7	by	Fishboe	Low Poly Factory
+oil-rig	oil platform, offshore rig	width=110	110x59x110	CINEMA_4D_Main 20	9b6c23316ab8457e9929ef74eae5e7b1	96	by	Nathan Heal	RARP Oil Rig
+well	water well, kuan	height=2.4	2.1x2.4x2.2		d3053aa3a1534788ad69e63eb33113b4	47	by	alexknight	Well
+water-tower	overhead water tank, paani ki tanki	height=14	4.5x14x4.5		1cd3c2a963bc4839b5bbd653531fed8e	7	by	sumitmangela	Water Tank
+lighthouse	light house	height=25	29x25x14		0c58bdf80b5b4f1cb858dd12fad416c3	142	by	DoobiDooba	LightHouse
+windmill	old windmill	height=16	12x16x11		2c54d1c79d27428aaea4d0909cae0635	41	by	bobrik00	Windmill
+wind-turbine	wind mill turbine, wind power	height=120	68x120x16	Blades|BladesAction.001 3.71	e0678e6615a74ed29c1376a591262159	13	by	Glowbox 3D	Animated Wind Turbine
+greenhouse	glass house	width=3	3x4x3.7		76a0d32c08054283b0afeb3cf255f4d6	49	by	DoubleTrouble	Greenhouse
+swimming-pool	pool	width=9	9x1.8x4.4		ae5ed574fa234f94905cbc623828a237	47	by	Mr.Sparc	Customer 0248 Pool
+ferris-wheel	giant wheel, jhula	height=40 turn=-90	38x40x18	Take 001 15	22d13b14e0a4455db9e4fb37cda960cc	121	by	SkyeSladeUT	Ferris Wheel
+bench	park bench	width=1.6 turn=-90	1.6x0.98x0.75		43dfa2813779487b9d1bb36b7c1a321c	9	by	Andrew_Fox	Bench
+campfire	bonfire, fire	width=0.9	0.9x0.54x0.9		695c62069ac44614acbfc6effcf7499d	70	by	MrE_Sauce	Low Poly Campfire
+# Sky and space
+earth	planet earth, globe	width=12.7	13x13x13		f2e03160786c4213b0b137dc3cabe8d1	134	by	United​	Earth
+moon	chand	width=3.5	3.5x3.5x3.5		6635db2f892d4b0685e90a885b117664	34	by	bedavai1256	Low poly moon model
+sun	suraj	width=1390	1390x1390x1390		9dc16d37e8224fe9923f68de0149fcab	68	by	Wr_titan	space sun
+mars	red planet	width=6.8	6.8x6.8x6.8		9c7bbc64d8c74acfa9ec344c0fc10e1a	114	by	Akshat	Mars
+jupiter	biggest planet	width=140	140x140x140		fe710d53e84d40b392053982fbe48491	47	by	planet1234	Jupiter
+saturn	ringed planet	size=280	280x108x280		b3893080e466492daba5e483ae93c455	145	by	jhon.silva.ras	Saturn
+solar-system	planets, planets and sun	size=20	20x4.5x20	Take 001 20.83	67502a50f61741e09a8a025061390753	67	by	XueqingHu	solar_system_sketchfab
+asteroid	meteor, meteorite, space rock	width=2	2x1.9x2		96cc371bcbac42f9b106c4ff16adcb2a	93	by	cesarangeles15	Asteroid 3
+astronaut	spaceman, space suit	height=1.9	1.8x1.9x0.54		d5a16f7ec11c4b1d876059cbf6adbf56	56	by	IvanPetrov	Astronaut
+satellite	communication satellite	width=9	9x2.5x5.8		f23b484cda664f1cb91b4f62ea5ef8bf	54	by	DjalalxJay	Simple Satellite Low Poly Free
+space-shuttle	rocket, space rocket, rocket launch	height=56 turn=-90	36x56x28		3d94c44b36564ffcaea1d02dff6a4c74	127	by	DURVESH S	SPACE SHUTTLE
+space-station	iss, international space station	size=109 turn=90	109x23x54		bf6d7287b84747f1b6c50986e62da4a6	93	by	pythagean	Space Station
+moon-lander	vikram lander, chandrayaan, lunar lander	height=2.5	1.7x2.5x2.1		a841f322833d4db29e5ab74cdb1c0d24	101	by	sohamr.sr	Vikram Lander
+mars-rover	rover	height=2.1	2.6x2.1x3.8		44b41a637cc44db1aa9fbff0a1ed63fe	71	by	hartwelkisaka	Mars Rover
+ground-station	radio telescope, big dish antenna	height=22	18x22x15		9e4f6c7c49214be1b98cf180e1c432ac	65	by	MOJackal	Ground Satellite Station II
+airplane	plane, passenger plane, aeroplane, aircraft, airliner	length=38	32x8.1x38		151517395bae4d849b30ca53a5e3c5a8	75	by	elbert.nathanaeltkg	Low poly plane
+jet-engine	turbofan, plane engine, aircraft engine	length=4 turn=-90	2.3x2.3x4		eb3ed13524d949f692f6383342c40f8b	32	by	Matias	Atm Engine
+helicopter	chopper	length=12	9.7x3.8x12		3a9a66d436544bcaa96550a6a90bb345	81	by	DBDIEL	Helicopter
+hot-air-balloon	air balloon	height=22	12x22x12		a0fe31afa2274bd78a13bbbf06f30aaa	99	by	cddtreborn	Hot Air Balloon
+parachute	paraglider	height=8	11x8x6.1		c6208b577e6b4d83a8bd5d5402ee485e	127	by	calebcram	Parachute - Low Poly
+cargo-ship	ship, container ship	length=300	79x76x300		82105cda3eb541debec026cba74381ec	31	by	niallplatt	Cargo Ship
+submarine	sub	length=75 turn=-90	9.2x21x75		27477e4ea05940ec9902a1484e54cf65	115	by	kevinliano	Submarine
+propeller	ship propeller, ship screw	height=5	4.9x5x3		fe255a26057341099c7139b9d6648e76	143	by	Helindu	submarine propeller
+# Plants and food
+tree	big tree, neem tree	height=8	7.6x8x7.2		b562b2e9f029440c804b4b6d36ebe174	19	by	dionne	Lowpoly Tree
+palm-tree	coconut tree, coconut palm	height=9	7.2x9x7.4		b9922dd105ee4536b9ca983c26f58e66	146	by	Surya	Palm Tree
+pine-tree	fir tree, conifer	height=12	8.5x12x8.5		e52769d653cd4e52a4acff3041961e65	106	by	Andriy Shekh	Pine tree
+banana-tree	banana plant	height=4	4.4x4x4.7		7186ebfc24fc42c599f81713cd28d55e	91	by	DJMiddi	Banana Tree
+bamboo	bamboo stems, baans	height=5	1.2x5x1.4		696778c8478343178c1fefa45c6b3da9	38	by	Yiğit Uslu	Bamboos
+bonsai	small tree in a pot	height=0.4	0.38x0.4x0.29		f41f95e3913b44e5ae934ad765634249	94	by	laurenk1840	Bonsai
+cactus	desert plant	height=0.25	0.14x0.25x0.14		f951db3894cf49448fd6359470a53580	9	by	Yury Misiyuk	Cactus
+grass	grass tuft, ghaas	width=0.4	0.4x0.3x0.37		e5f63e1258164e17899543fcc6475383	96	by	konradcudnik	Grass
+fern	bush, small plant	width=0.8	0.8x0.35x0.79		9cb753e6285d4fb19b41f834aa7dd9ab	52	by	jhb93	Fern Model
+wheat	wheat ear, gehun	height=0.13	0.033x0.13x0.038		eddeb1a8a54045a0a1b9318497acef7e	49	by	IronEqual	Wheat from Poly by Google
+sunflower	surajmukhi	height=1.7 turn=-90	0.69x1.7x0.41		eed0588360284db1bcd4af720c258c10	31	by	MANUGR	Sunflower
+rose	gulab	height=0.4	0.2x0.4x0.25		bda291b6e8cd4e938f4fc47d4da2bd32	46	by	decentninja	PBR Rose
+lotus	lotus flower, kamal	width=0.18	0.18x0.11x0.18	CINEMA_4D_Main 4	b93b3c95eadc4ad1afab3013d2331904	15	by	DR PRESIDENT	Lotus3
+leaf	green leaf, patta	height=0.12	0.16x0.12x0.2		f2537f2750a5416b9e7b9121878e245d	128	by	adamaysils	leaf
+mushroom	mushrooms	height=0.09	0.069x0.09x0.069		99cd3901e0f94cf7a621c89dfde9e86e	156	by	myochii	mushroom
+apple	seb	height=0.08	0.07x0.08x0.069		0176be079c2449e7aaebfb652910a854	0	by	Arthur.Zim	Low Poly Apple Game Ready
+mango	aam	width=0.11	0.11x0.089x0.075		6017630990da4e57a7e4d016cdfb0427	115	by	Francesco Coldesina	Mango Low
+banana	bananas, kela	height=0.19	0.085x0.19x0.036		8b7831b323234d70b8a553b67de90ed2	143	by	wallachi	Banana
+orange	santra	width=0.075	0.075x0.072x0.075		fd47e62e36d74e8580616d60d935a99b	17	by	NiklasG	Teatime_orange
+grapes	angoor	height=0.16	0.099x0.16x0.17		2965de09e84845a286d8a2986d3d3c8f	82	by	CobyPal	Grapes
+pineapple	ananas	height=0.3	0.17x0.3x0.17		7f884444179e40f9bdd255a850122d1b	124	by	farabad	Pineapple
+papaya	papita	width=0.2	0.2x0.13x0.15		3331e1a05cad48ecb95d11e8d7930a20	156	by	Grasiele Bastos	Papaya 3D photogrammetry
+strawberry	strawberries	height=0.035	0.024x0.035x0.023		6e95a8cb47114f2285be08a70e8990b6	61	by	Senbit	Strawberry
+watermelon	tarbooz	height=0.3	0.23x0.3x0.23		a422d22e0ff64b3f87bd8c6fea8cd3fe	24	by	VampirkoO	Watermelon
+watermelon-slice	slice of watermelon	width=0.3 turn=-90	0.3x0.17x0.12		83f6af2628494e0384a995fcc7815240	144	by	Lebstrak.Berapi	Tembikai (Watermelon)
+coconut	brown coconut, nariyal	height=0.12	0.12x0.12x0.15		49a8eaee73a943e08fb77049f8b0d16d	41	by	Meerschaum Digital	Coconut (Game Ready / 2K PBR)
+green-coconut	tender coconut, nariyal paani	height=0.2	0.15x0.2x0.15		05a7d1d72e5e4a5ebfe7705b8166d362	103	by	Ankita Saha	Coconut Drink
+pumpkin	kaddu	width=0.28	0.28x0.21x0.28		cc77931e16b740bf9c701ce0f82251ad	14	by	Batuhan13	Pumpkin
+cabbage	patta gobhi	length=0.2	0.15x0.12x0.2		eae668f373124ebe9a1e9a3a3bb22a55	140	by	RStorer152	Cabbage
+brinjal	eggplant, baingan	height=0.16	0.064x0.16x0.068		5d35a6a8e39b4c0a89b53be0bfb57ecb	131	by	buttr_toes	Eggplant - Material Study
+# Play, health and rest
+football	soccer ball	width=0.22	0.22x0.22x0.22		1cefe2649fb546f29923ccaed833e0c1	103	by	XAF Productions	[Common] Soccer Ball
+basketball	basket ball	width=0.24	0.24x0.24x0.24		19f76a0df81747369acf46406b36afa6	44	by	Mateus Schwaab	Basketball
+cricket-bat	bat for cricket	height=0.86	0.1x0.86x0.08		3187852a052941818853306c445d152c	73	by	Karan Sahu	Cricket Bat - High Poly
+cricket-ball	leather ball	height=0.072	0.073x0.072x0.073		b13a0d69d6ca48d4b125de2cc2e7f940	1	by	Rohit Pawar	Cricket Ball (Sports).
+tennis-racket	badminton racket, racket	height=0.69	0.28x0.69x0.025		c314dcce06ba488ca624957f579b8196	153	by	Yanez Designs	Tennis Racket
+syringe	injection	size=0.13	0.049x0.13x0.032	Animation 2.04	4e479017b6c14399b7fb7a76d42e14a7	99	by	KargaEntiti	syringe
+medicine-bottle	cough syrup, syrup bottle	height=0.1	0.046x0.1x0.047		f0b276f11d214c3794769175346b030b	94	by	chris_r32	Bottle
+stethoscope	doctor stethoscope	height=0.6	0.43x0.6x0.62		0d6d1f290ed94ee2a930d569b3893e56	74	by	Asfandyar Hesami	Stethoscope
+wheelchair	wheel chair	height=0.95	0.64x0.95x0.96		54911b7d81a44991804c87c6fc58c4df	110	by	Maxence Rouillet	Wheelchair
+diamond	gem, heera	width=0.01	0.01x0.0061x0.01		79d222cb22b244858d0e5694d19bf640	132	by	MadIsleGames	diamond
+crystal	crystals, quartz	height=0.12	0.12x0.12x0.11	Take 001 3.75	8a8ad77ec18f4ff09bfb395a3540f93a	44	by	Yuliya	Crystal Low poly
+rock	boulder, big stone, patthar	height=1.5	1.1x1.5x1.2		92997819b67d47c6bc8d3363e8f45e6b	25	by	carlosbarrera_10	Stylized Rocks
+fossil	ammonite	width=0.15	0.15x0.048x0.13		26198bd869d243489aa7b6ab03a83eae	137	by	Dan	Ammonite

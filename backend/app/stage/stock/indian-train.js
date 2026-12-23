@@ -1,0 +1,3 @@
+// indian train / train / passenger train / express train / railway train: a whole Indian train that drives towards +z, the red electric engine with three blue sleeper coaches, 89 m long. On P.track its y is 0.54, and `overhead-line` belongs over it. `.engine`, `.first`, `.second` and `.last` are its vehicles
+const engine = K.put(P.model('electric-engine'), [0, 0, 35.3]), [first, second, last] = [0, 1, 2].map((i) => K.put(P.model('train-coach'), [0, 0, 14.0 - i * 23.6]))
+last.last.visible = true; const all = K.group(engine, first, second, last); all.moves = engine.moves; Object.assign(all, { engine, first, second, last }); return all

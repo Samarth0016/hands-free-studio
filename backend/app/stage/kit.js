@@ -10,7 +10,7 @@ export const smooth = (p) => { p = clamp(p); return p * p * (3 - 2 * p) }
 export const span = (t, a, b) => smooth((t - a) / (b - a || 1e-6))
 export const out = (p) => 1 - (1 - clamp(p)) ** 3
 export const bounce = (p) => { p = clamp(p); return 1 + 2.7 * (p - 1) ** 3 + 1.7 * (p - 1) ** 2 }
-export const v3 = (p) => (p?.isVector3 ? p.clone() : new THREE.Vector3(...(p ?? [0, 0, 0])))
+export const v3 = (p) => (p?.isVector3 ? p.clone() : p?.isObject3D ? p.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(...(p ?? [0, 0, 0])))
 
 let seed = 7
 export const reseed = (n) => { seed = (n * 7919 + 17) >>> 0 }
@@ -163,6 +163,17 @@ export function slab(outline, depth, material, at, turn, bevel = 0) {
   const g = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map((p) => new THREE.Vector2(...p))), { depth: Math.max(1e-4, depth - 2 * bevel), bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 16 })
   g.translate(0, 0, bevel - depth / 2); return solid(flatMap(g), material, at, turn)
 }
+/** An outline [[side, up], ...] drawn along a line of points: rails, roads, kerbs, canals, also around a bend. tilt banks it, in degrees. */
+export function sweep(outline, points, material, { tilt = 0 } = {}) {
+  const way = points.length > 2 ? new THREE.CatmullRomCurve3(points.map(v3)) : new THREE.LineCurve3(...points.map(v3)), rows = points.length > 2 ? points.length * 10 : 1, n = outline.length, up = new THREE.Vector3(0, 1, 0), p = [], uv = [], faces = [], a = tilt * Math.PI / 180, long = way.getLength()
+  for (let i = 0; i <= rows; i++) {
+    const c = way.getPointAt(i / rows), side = up.clone().cross(way.getTangentAt(i / rows)).normalize(), high = up.clone().applyAxisAngle(way.getTangentAt(i / rows), a); side.applyAxisAngle(way.getTangentAt(i / rows), a)
+    let round = 0; for (let j = 0; j <= n; j++) { const [x, y] = outline[j % n], [u, v] = outline[(j || n) - 1]; if (j) round += Math.hypot(x - u, y - v); p.push(...c.clone().addScaledVector(side, x).addScaledVector(high, y)); uv.push(round / 2, i / rows * long / 2); if (i < rows && j < n) { const q = i * (n + 1) + j; faces.push(q, q + 1, q + n + 1, q + 1, q + n + 2, q + n + 1) } }
+  }
+  const ends = THREE.ShapeUtils.triangulateShape(outline.map((q) => new THREE.Vector2(...q)), []); for (const [q, r, s] of ends) { const e = rows * (n + 1); faces.push(q, s, r, e + q, e + r, e + s) }
+  if (THREE.ShapeUtils.isClockWise(outline.map((q) => new THREE.Vector2(...q)))) for (let i = 0; i < faces.length; i += 3) [faces[i], faces[i + 1]] = [faces[i + 1], faces[i]]
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(faces); const flat = g.toNonIndexed(); flat.computeVertexNormals(); return solid(flat, material)
+}
 /** A broken stone, or a river pebble when it is round. About 1 m wide, so scale it. */
 export function rock(material = 'stone', { round = false, detail = 1 } = {}) {
   if (round) { const g = new THREE.SphereGeometry(0.5, 22, 16); g.scale(1, 0.82, 1.08); return solid(g, material) }
@@ -204,5 +215,14 @@ export function many(shape, count, place) {
 export function cutaway(thing, axis = 'z', at = 0) {
   const n = { x: [-1, 0, 0], y: [0, -1, 0], z: [0, 0, -1] }[axis] ?? [0, 0, -1], plane = new THREE.Plane(v3(n), at)
   thing.traverse((o) => { if (o.material) { o.material = o.material.clone(); o.material.clippingPlanes = [plane]; o.material.clipShadows = true; o.material.side = THREE.DoubleSide } }); return thing
+}
+const meshes = (thing, f) => { thing.traverse((o) => { if (o.isMesh) f(o) }); return thing }
+/** The whole thing in another material: K.paint(thing, K.mat('gold')). */
+export const paint = (thing, material) => { const m = as(material); return meshes(thing, (o) => { o.material = m; o.castShadow = !m.transparent }) }
+/** See through a thing: its outline glows, and what is inside it shows. */
+export function xray(thing, { color = '#8fd3ff', opacity = 0.14 } = {}) {
+  const m = new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.5, transparent: true, opacity, depthWrite: false })
+  m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'diffuseColor.a = mix(diffuseColor.a, 0.85, pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.2));\n#include <opaque_fragment>') }
+  return meshes(thing, (o) => { o.material = m; o.castShadow = o.receiveShadow = false; o.renderOrder = 1 })
 }
 export { THREE }

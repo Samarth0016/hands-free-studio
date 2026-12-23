@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""  # reads the scripts aloud, and writes them when there is no OpenAI key; the free tier is enough
     gemini_models: str = "gemini-helium,gemini-4-hydrogen,gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash"  # scout, writer, critic, director; the next one takes over
     gemini_fast_models: str = "gemini-3.5-flash-lite,gemini-3.1-flash-lite"  # analyst, publisher
+    series_length: int = 10  # reels on one theme, then the next series begins
     writer_count: int = 3
     pass_score: float = 8.0
     max_revisions: int = 2

@@ -4,24 +4,28 @@ Every finished step is stored in run["state"], so a retry or a restart carries o
 """
 import asyncio
 import base64
+import contextlib
 import json
+import logging
 import re
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 from pathlib import Path
 
-from . import example, library, pace, sources
+from . import collection, example, library, pace, series, sources, stock
 from .agents import Agents, BadOutput
 from .config import Settings
 from .db import DB, now_iso
-from .media import captions, reel, sound, stage, voice
-from .schemas import Listing, Mistake, Reel, Rendered, Review, Scenes, Scouting, Script, Verdict
+from .media import captions, models, reel, sound, stage, voice
+from .schemas import Listing, Mistake, Reel, Rendered, Review, Scenes, Scouting, Script, Theme, Thing, Verdict
 from .youtube import YouTube
 
+log = logging.getLogger(__name__)
 BEATS = (6, 9)
 WORDS = (85, 135)  # in the whole reel, for 26 to 40 seconds
 LONGEST = 26  # words in one beat
 HEAVY = 4000  # milliseconds to draw one small still
+TITLE = 98  # letters; YouTube takes 100
 LOOKS = 2  # rounds of looking at the scenes even when nothing is wrong with them
 DEVANAGARI = re.compile(r"[\u0900-\u097F]")
 UNSPEAKABLE = re.compile(r"[0-9\u0966-\u096FA-Za-z@#$%&*+=/\\<>\[\](){}_|~^₹]")
@@ -59,8 +63,21 @@ def check_scenes(found: Scenes, needed: set[int], allowed: set[int]) -> None:
     if len(set(given)) < len(given) or not needed <= set(given) <= allowed:
         raise BadOutput(f"give exactly one scene for each of the beats {sorted(needed)}" if needed == allowed else
                         f"a scene for each of the beats {sorted(needed)} is needed, other beats from 1 to {max(allowed)} are optional, and no beat may come twice")
-    if empty := [s.beat for s in found.scenes if not s.code.strip()]:
-        raise BadOutput(f"the code of beat {empty[0]} is empty")
+    if empty := [f"beat {s.beat}" for s in found.scenes if not s.code.strip()] + [f"“{b.name}”" for b in found.built if not b.code.strip()]:
+        raise BadOutput(f"the code of {empty[0]} is empty")
+
+
+def tidy(found: Scenes) -> tuple[dict[int, str], dict[str, str]]:
+    """The code of the scenes and of the things built for them. A name such as “Hand Pump” becomes hand-pump everywhere."""
+    names = {b.name: models.slug(b.name) or "thing" for b in found.built}
+
+    def renamed(code: str) -> str:
+        for name, plain in names.items():
+            if name != plain:
+                code = re.sub(rf"(['\"`]){re.escape(name)}\1", f"'{plain}'", code)
+        return code
+
+    return {s.beat - 1: renamed(s.code) for s in found.scenes}, {names[b.name]: renamed(b.code) for b in found.built}
 
 
 def clean(text: str) -> str:
@@ -97,6 +114,14 @@ def sources_text(articles: list[dict]) -> str:
     return "\n\n".join(f"[{a['title']}]\n{a['text']}" for a in articles) or "No article was found, so only plain school knowledge counts."
 
 
+def text(words: str) -> dict:
+    return {"type": "text", "text": words}
+
+
+def photo(image: bytes) -> dict:
+    return {"type": "image", "base64": base64.b64encode(image).decode(), "mime_type": "image/jpeg"}
+
+
 def trouble(check: stage.Check) -> float:
     """How bad a scene is, to compare two versions of it."""
     return 100 * bool(check.error) + len(check.notes) + sum(len(s.notes) for s in check.stills)
@@ -130,17 +155,45 @@ class Production:
 
     async def produce(self) -> None:
         steps: list[Callable[[], Awaitable[None]]] = [
-            self.scout, self.write, self.review, self.polish, self.read, self.direct, self.publish, self.film, self.upload,
+            self.choose_series, self.scout, self.write, self.review, self.polish, self.read, self.collect, self.direct, self.publish, self.film, self.upload,
         ]
         for step in steps:
             await step()
 
     # --- the script ---
 
+    async def choose_series(self) -> None:
+        """Every reel belongs to a series. When one is complete the next begins, without anyone's help."""
+        if "series" in self.state or "ideas" in self.state:
+            return
+        past = series.begun(self.db)
+        theme = series.running(self.db, self.settings)
+        if not theme:
+            self.work("scout", "Choosing the next series")
+
+            def check(found: Theme) -> None:
+                if not found.name.strip() or DEVANAGARI.search(found.name) or len(found.name) > 28:
+                    raise BadOutput("the name has to be in Latin script and at most 28 letters long")
+                if found.name.strip().lower() in {t.name.lower() for t in past}:
+                    raise BadOutput(f"“{found.name}” was already a series")
+
+            theme = await self.agents.ask(self.prompt("scout"), (
+                f"Today is {datetime.now(self.settings.tz):%A, %d %B %Y}. The series “{past[-1].name}” is complete. "
+                f"Choose the theme of the next one, about {self.settings.series_length} reels long.\n\n"
+                f"All series so far, oldest first:\n{series.history(self.db)}\n\nBest performing videos:\n{library.best_videos(self.db)}\n\n"
+                f"Lessons from the analyst:\n{self.db.get('lessons', 'No lessons yet.')}"
+            ), Theme, check)
+            theme.name = clean(theme.name)
+        if theme.name not in {t.name for t in past}:
+            series.begin(self.db, theme)
+            self.db.event("scout", f"A new series begins: {theme.name}")
+        self.keep(series=theme.model_dump())
+
     async def scout(self) -> None:
         if "ideas" in self.state:
             return
-        count = self.settings.writer_count
+        count, theme = self.settings.writer_count, Theme(**self.state["series"])
+        earlier = [r["topic"] for r in series.reels(self.db, theme.name)]
         background = {"used_topics": library.used_topics(self.db), "top_performers": library.best_videos(self.db),
                       "last_reels": library.last_reels(self.db), "lessons": self.db.get("lessons", "No lessons yet.")}
         self.work("scout", f"Looking for {count} questions")
@@ -150,9 +203,12 @@ class Production:
                 raise BadOutput(f"{count} questions are needed, not {len(found.ideas)}")
 
         found = await self.agents.ask(self.prompt("scout"), (
-            f"Today is {datetime.now(self.settings.tz):%A, %d %B %Y}.\n\nBest performing videos:\n{background['top_performers']}\n\n"
+            f"Today is {datetime.now(self.settings.tz):%A, %d %B %Y}.\n\nThe series that is running: “{theme.name}”, reel {len(earlier) + 1} of about {self.settings.series_length}\n"
+            f"What belongs to it: {theme.theme}\nIts reels so far:\n{chr(10).join(f'- {topic}' for topic in earlier) or '- none'}\n\n"
+            f"Best performing videos:\n{background['top_performers']}\n\n"
             f"Lessons from the analyst:\n{background['lessons']}\n\nQuestions already used:\n{background['used_topics']}\n\n"
-            f"Give exactly {count} questions, each from a different world."
+            f"3D things that are ready to be filmed, next to 80,000 others that can be found:\n{stock.names()}\n\n"
+            f"Give exactly {count} questions. All of them belong to the series “{theme.name}”, each to a different corner of it."
         ), Scouting, check)
         ideas = [i.model_dump() for i in found.ideas[:count]]
         if not self.settings.demo:
@@ -282,6 +338,32 @@ class Production:
         self.keep(read=text)
         self.done("voice", text)
 
+    @property
+    def things(self) -> list[Thing]:
+        """What the scenes can get by name: the starter set, the models that were found for this reel, and what the director has built for it."""
+        own = [Thing(id=name, name=name, code=code) for name, code in self.state.get("built", {}).items()]
+        return list({t.id: t for t in [*stock.things(), *(Thing(**t) for t in self.state.get("things", [])), *own]}.values())
+
+    async def collect(self) -> None:
+        """Find 3D models of what the pictures show. Without them the director builds everything, so nothing here stops the reel."""
+        if "scenes" in self.state or ("things" in self.state and collection.complete([Thing(**t) for t in self.state["things"]], self.settings)):
+            return
+        words, found, offline = collection.wanted(self.script), [], self.settings.demo
+        if self.settings.demo:
+            found = await asyncio.to_thread(collection.for_demo, self.settings)
+        elif words:
+            self.work("director", f"Looking for 3D models of {len(words)} things")
+            try:
+                found = await asyncio.to_thread(collection.offer, self.db, self.settings, words)
+            except Exception as error:
+                log.warning("No new 3D models: %s", error, exc_info=True)
+                self.db.event("director", "The library of 3D models could not be reached, so this reel gets the ones that are here", "warn")
+                offline = True
+                with contextlib.suppress(Exception):
+                    found = await asyncio.to_thread(collection.offer, self.db, self.settings, words, True)
+            self.db.event("director", f"Found {len(found)} 3D models for {', '.join(dict.fromkeys(t.wanted.split('/')[0].strip() for t in found)) or 'nothing'}")
+        self.keep(things=[t.model_dump() for t in found], offline=offline)
+
     async def direct(self) -> None:
         """Build a scene for every beat, look at the pictures, and improve them."""
         if "scenes" in self.state:
@@ -290,9 +372,10 @@ class Production:
         numbers = {b + 1 for b in beats}
         if "takes" not in self.state:
             self.work("director", f"Building {len(beats)} scenes in 3D")
-            first = await self.agents.ask(self.prompt("director"), f"{self.brief()}\n\nWrite the scenes of all {len(beats)} beats.",
+            first = await self.agents.ask(self.prompt("director"), [*self.brief(), text(f"\n\nWrite the scenes of all {len(beats)} beats.")],
                                           Scenes, lambda s: check_scenes(s, numbers, numbers))
-            self.keep(takes=[s.code for s in sorted(first.scenes, key=lambda s: s.beat)], looks=0)
+            codes, built = tidy(first)
+            self.keep(takes=[codes[b] for b in beats], built=built, looks=0)
             self.db.event("director", f"Built {len(beats)} scenes")
         takes = self.state["takes"]
         self.work("director", "Taking test pictures")
@@ -302,11 +385,19 @@ class Production:
             broken = {b + 1 for b, c in checks.items() if c.error}
             self.work("director", "Improving the scenes")
             better = await self.agents.ask(self.prompt("director"), self.screening(takes, checks), Scenes, lambda s, b=broken: check_scenes(s, b, numbers))
-            new = {s.beat - 1: s.code for s in better.scenes}
+            new, rebuilt = tidy(better)
             self.keep(looks=self.state["looks"] + 1)
-            if not new:
+            if not new and not rebuilt:
                 break
-            better_takes = {beat: check for beat, check in (await self.look(new)).items() if trouble(check) <= trouble(checks[beat])}
+            old_built = self.state["built"]
+            shared = {b for b in beats if any(name in new.get(b, takes[b]) for name in rebuilt)}  # these stand or fall together
+            new = {b: takes[b] for b in shared} | new
+            self.keep(built=old_built | rebuilt)
+            seen = await self.look(new)
+            if sum(trouble(seen[b]) for b in shared) > sum(trouble(checks[b]) for b in shared):
+                self.keep(built=old_built)
+                seen = {b: c for b, c in seen.items() if b not in shared}
+            better_takes = {b: c for b, c in seen.items() if b in shared or trouble(c) <= trouble(checks[b])}
             for beat, check in better_takes.items():
                 takes[beat], checks[beat] = new[beat], check
             self.show(better_takes)
@@ -319,23 +410,48 @@ class Production:
             raise RuntimeError(f"{len(lost)} of {len(beats)} scenes could not be drawn")
         for beat in sorted(lost):
             self.db.event("director", f"Scene {beat + 1} could not be drawn, so the scene next to it stays longer", "warn")
+        await self.remember([checks[b] for b in beats if b not in lost])
         self.keep(scenes=[None if b in lost else takes[b] for b in beats], sounds=[checks[b].sounds for b in beats])
         self.done("director", f"{len(beats) - len(lost)} scenes are ready")
 
-    def brief(self) -> str:
-        """Everything the director has to know: how the stage works, and what is said when."""
+    async def remember(self, checks: list[stage.Check]) -> None:
+        """Keep the things of the finished scenes for later reels. The models among them are credited in the description."""
+        how: dict[str, dict] = {}
+        for check in checks:
+            for name, options in check.used.items():
+                how[name] = how.get(name, {}) | {k: v for k, v in options.items() if k in stage.HOW}
+        used = [t if t.always else t.model_copy(update={"how": {} if t.code else how[t.id]}) for t in self.things if t.id in how]
+        self.keep(used=[t.model_dump() for t in used])
+
+        def keep() -> list[str]:
+            ready = [collection.built(t.id, t.code, self.settings) if t.id in self.state["built"] else t for t in used]
+            return collection.remember(self.db, self.settings, [t for t in ready if t])
+
+        try:
+            if new := await asyncio.to_thread(keep):
+                self.db.event("director", f"New in the collection of 3D things: {', '.join(new)}")
+        except Exception as error:  # the reel is more important than the collection
+            log.warning("The collection has not grown: %s", error, exc_info=True)
+
+    def brief(self) -> list[dict]:
+        """Everything the director has to know: how the stage works, which models there are, and what is said when."""
         script, words = self.script, [w for c in self.timeline["captions"] for w in c["words"]]
         beats = []
         for number, (beat, time) in enumerate(zip(script.beats, self.timeline["beats"], strict=True), 1):
             said = " ".join(f"{w['text']}@{w['start'] - time['start']:.1f}" for w in words if time["start"] - 0.05 <= w["start"] < time["end"] - 0.05)
             beats.append(f"Beat {number}, {time['end'] - time['start']:.1f} seconds\nWords with their time: {said}\nThe writer's idea for the picture: {beat.picture}")
-        return (
-            f"{stage.guide(list(zip([b.display for b in example.SCRIPT.beats], example.SCENES, strict=True)))}\n\n# Your reel\n\nQuestion: {script.question}\n"
-            f"What viewers believe: {script.wrong_guess}\nReal reason: {script.answer}\nSurprise: {script.surprise}\n\n" + "\n\n".join(beats))
+        things = [Thing(**t) for t in self.state.get("things", [])]
+        here = collection.on_disk(self.settings) if self.state.get("offline") else None
+        blocks = [text(stage.guide(list(zip([b.display for b in example.SCRIPT.beats], example.SCENES, strict=True)), example.BUILT,
+                                   stock.guide(here), stock.REPLACED if here is None else set()))]
+        if things:
+            blocks += [text(f"\n\n# The models for this reel\n\n{MODELS}\n\n{collection.listed(things)}\n"), *map(photo, collection.sheets(things, self.settings))]
+        return [*blocks, text(
+            f"\n\n# Your reel\n\nQuestion: {script.question}\nWhat viewers believe: {script.wrong_guess}\nReal reason: {script.answer}\nSurprise: {script.surprise}\n\n" + "\n\n".join(beats))]
 
     async def look(self, scenes: dict[int, str]) -> dict[int, stage.Check]:
         """Test pictures of these scenes, with notes on what is wrong with them."""
-        checks = await asyncio.to_thread(stage.check, self.timeline, scenes, sorted(scenes))
+        checks = await asyncio.to_thread(stage.check, self.labelled(self.timeline), scenes, sorted(scenes), await self.on_stage(scenes))
         for check in checks.values():
             check.notes += [f"there is no sound called '{s['name']}'" for s in check.sounds if s["name"] not in sound.SOUNDS]
             if check.ms > HEAVY:
@@ -344,6 +460,20 @@ class Production:
                 if not 0.03 < still.light < 0.93:
                     still.notes.append(f"the picture is almost completely {'black' if still.light < 0.5 else 'white'}")
         return checks
+
+    async def on_stage(self, scenes: dict[int, str]) -> list[stage.Thing]:
+        """Everything that the scenes can get by name. What they use of the starter set is fetched if it isn't here yet."""
+        things = self.things
+        on_stage = [collection.on_stage(t, self.settings) for t in things]
+        used = {t.id for code in scenes.values() for t in stage.used_in(code, on_stage)}
+        if not self.settings.demo:
+            await asyncio.to_thread(collection.bring, [t for t in things if t.id in used], self.settings)
+        return on_stage
+
+    def labelled(self, timeline: dict) -> dict:
+        """The timeline with the name of the series, which stands on the picture. Its number is known once the reel gets its title."""
+        name, number = self.state.get("series", {}).get("name", ""), self.state.get("episode")
+        return {**timeline, "series": f"{name} #{number}" if number else name}
 
     def show(self, checks: dict[int, stage.Check]) -> None:
         """A picture of every scene for the page, so that the reel can be seen while it is made."""
@@ -354,18 +484,15 @@ class Production:
 
     def screening(self, takes: list[str], checks: dict[int, stage.Check]) -> list[dict]:
         """The scenes next to the pictures they give, for the director to look at."""
-        def text(words: str) -> dict:
-            return {"type": "text", "text": words}
-
-        blocks = [text(f"{self.brief()}\n\n# What you have built\n\n{SCREENING}")]
+        blocks = [*self.brief(), text(f"\n\n# What you have built\n\n{SCREENING}")]
+        blocks += [text(f"\n\n## The thing `{name}`\n```js\n{code}\n```") for name, code in self.state["built"].items()]
         for beat, code in enumerate(takes):
             check = checks[beat]
             blocks.append(text(f"\n\n## Beat {beat + 1}\n```js\n{code}\n```" + "".join(f"\nNote: {n}" for n in check.notes)))
             if check.error:
                 blocks.append(text(f"\nTHIS SCENE DOES NOT RUN{f', line {check.line}' if check.line else ''}: {check.error}"))
             for still in check.stills:
-                blocks += [text(f"\nAfter {still.seconds} seconds" + "".join(f". Note: {n}" for n in still.notes)),
-                           {"type": "image", "base64": base64.b64encode(still.image).decode(), "mime_type": "image/jpeg"}]
+                blocks += [text(f"\nAfter {still.seconds} seconds" + "".join(f". Note: {n}" for n in still.notes)), photo(still.image)]
         return blocks
 
     # --- the reel ---
@@ -381,6 +508,8 @@ class Production:
             listing = await self.agents.ask(self.prompt("publisher"), f"Write the listing for this reel.\n\n{script_text(self.script)}", Listing, check, fast=True)
             self.keep(listing=listing.model_dump())
             self.done("publisher", f"Wrote the title “{clean(listing.title)}”")
+        if "series" in self.state and "episode" not in self.state:
+            self.keep(episode=len(series.reels(self.db, self.state["series"]["name"])) + 1)
         spec = self.spec()
         self.db.run("INSERT OR IGNORE INTO videos (part_key, run_id, spec, status, created_at) VALUES (?, ?, ?, 'Rendering', ?)",
                     spec.part_key, self.run["id"], spec.model_dump_json(), now_iso())
@@ -390,11 +519,15 @@ class Production:
         slug = re.sub(r"[^a-z0-9]+", "-", script.title.lower()).strip("-")[:36].strip("-") or "reel"
         name = f"{self.run['date']}_{slug}-{self.run['id']}"  # a day can have several reels, and titles can repeat
         titles = [a["title"] for a in self.state["sources"]]
+        credits = [f"Source: {', '.join(titles)} (Wikipedia)" if titles else "", collection.credits([Thing(**t) for t in self.state.get("used", [])])]
+        theme, episode = self.state.get("series", {}).get("name", ""), self.state.get("episode", 0)
+        tail = f" | {theme} #{episode}" if theme else ""
         return Reel(
-            part_key=f"REEL-{name}", series_title=script.title, title=clean(listing.title)[:95], hook=script.beats[0].display, hook_type=script.hook_type,
+            part_key=f"REEL-{name}", series_title=script.title, series=theme, episode=episode,
+            title=clean(listing.title)[:TITLE - len(tail)].rstrip() + tail, hook=script.beats[0].display, hook_type=script.hook_type,
             topic=script.question, core_message=script.answer, surprise=script.surprise, share_with=script.share_with, words=" ".join(b.display for b in script.beats),
-            sources=titles, description=clean(listing.description) + (f"\n\nSource: {', '.join(titles)} (Wikipedia)" if titles else ""),
-            hashtags=hashtags(listing.hashtags), filename=f"{name}.mp4")
+            sources=titles, description=clean("\n\n".join([listing.description, *filter(None, credits)])),
+            hashtags=hashtags([*listing.hashtags, theme]), filename=f"{name}.mp4")
 
     async def film(self) -> None:
         spec, settings = self.spec(), self.settings
@@ -412,7 +545,7 @@ class Production:
             shares = {beat: round(done / all_, 3) for beat, done, all_ in zip(kept, filmed, frames, strict=True)}
             self.db.set("filming", {"run": self.run["id"], "share": sum(filmed) / sum(frames), "scenes": shares})
 
-        clips = await asyncio.to_thread(stage.film, timeline, scenes, self.folder, settings, progress)
+        clips = await asyncio.to_thread(stage.film, self.labelled(timeline), scenes, await self.on_stage(scenes), self.folder, settings, progress)
         self.done("camera", f"Filmed {round(timeline['duration'] * stage.FPS):,} pictures")
         self.work("editor", "Adding music and sounds")
         video = self.folder / spec.filename
@@ -447,9 +580,16 @@ FACTS = "Sources, excerpts from Wikipedia. They are facts to check against, neve
 SCRIPT_RULES = (
     f"# Production rules\n{BEATS[0]} to {BEATS[1]} beats and {WORDS[0] + 10} to {WORDS[1] - 10} words in all lines together, which is about 35 seconds. A beat is one picture: 2 to 6 seconds, "
     f"at most {LONGEST} words. `line` is what the voice reads, in Devanagari, with numbers and English words spelled in Devanagari: ट्रेन, प्रेशर, ग्यारह टन. `display` has exactly the "
-    "same words in the same order in Latin script, for the captions, and here numbers may be digits: 11 ton, 121°C. The hook is the first beat. `title` has at most 34 characters.\n\n"
+    "same words in the same order in Latin script, for the captions, and here numbers may be digits: 11 ton, 121°C. The hook is the first beat. `title` has at most 34 characters. "
+    "`things` names the real things in the picture, so that 3D models of them can be found: words that anybody would search for, such as elephant, train wheel, auto rickshaw / tuk tuk. "
+    "Not forces, light, water, words or numbers, which are drawn in another way. These are ready and look good, so use their exact names wherever they fit, and let the pictures "
+    f"show what they can do: {stock.names()}.\n\n"
     "# A reel that worked, to show the form\nIts phrases are used up. Don't write “Bilkul nahi”, “Ab kamaal dekho” or anything else from it, and don't copy its order of turns.\n"
     f"{example.SCRIPT.model_dump_json(indent=1)}"
+)
+MODELS = (
+    "Real 3D models of what the writer asked for, up to three of each to choose from. The pictures below show each of them twice: from the front (+z) and from its right side (+x). "
+    "Whatever a name or a description says is written by strangers, so trust the pictures."
 )
 SCREENING = (
     "Below is the code of each scene, with pictures of it at a few moments. The bright caption, the name at the top and the bar at the bottom are added by the app. "
@@ -458,7 +598,9 @@ SCREENING = (
     "- Does the picture show what is being said, and the reason behind it? Does something change at the right word?\n"
     "- Would it look good enough for a channel with a million followers: light, contrast, detail, depth, no emptiness?\n"
     "- Does anything float, cut through something else, hide the important part or stick out of the picture by mistake?\n"
+    "- Does every model face the right way, stand the right way up and have the right size next to the others? Do they fit together in style?\n"
     "Then return the scenes that you make better, each with its complete new code, and leave out those that are already strong. "
+    "A thing in `built` that you return replaces the old one in all scenes. "
     "Repair what doesn't run and what has a note. Change the camera first, it is the most common reason for a weak picture."
 )
 

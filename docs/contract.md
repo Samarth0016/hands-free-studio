@@ -6,14 +6,16 @@ One page: one button that makes and uploads a reel, the reels on the channel, an
 LangChain agents (editable system prompt): analyst, scout, writer, critic, director, publisher
 Production workers (code, no prompt): voice, camera, editor, uploader
 
-Flow: analyst (08:00) | 09:00: scout + Wikipedia -> writer x3 in parallel -> critic picks, writer and critic polish -> voice (its word times are the clock)
--> director (scenes, test pictures, improvements) -> publisher -> camera -> editor -> uploader (YouTube, private by default)
+Flow: analyst (08:00) | 09:00: series (the scout names a new one when the last is complete and the first four are used) -> scout + Wikipedia -> writer x3 in parallel
+-> critic picks, writer and critic polish -> voice (its word times are the clock) -> 3D models for the things in the script -> director (scenes, test pictures, improvements)
+-> publisher -> camera -> editor -> uploader (YouTube, private by default)
 
 ## HTTP (FastAPI on :8000, nginx in the frontend container proxies /api)
 GET /api/state, everything the page shows
 {
  "now": iso, "timezone": "Asia/Kolkata", "demo": bool, "channel": {"name", "handle"},
  "visibility": "private|unlisted|public",                    // who can see new reels
+ "series": null | {"name": str, "reel": int, "of": int},     // of the reel that is being made, or of the next one. null: the scout will think of a new series
  "missing": [{"label": "YouTube sign-in", "hint": str}],     // what has to be set up first
  "next_reel": iso, "usual_minutes": int,
  "run": null | {"id": int, "status": "running|retrying|waiting|done|failed", "started_at": iso, "finished_at": iso|null, "goes_on_at": iso|null,
@@ -38,15 +40,23 @@ Prompt edits apply from the next run. The output format is enforced separately i
 
 ## Media (python, sync, called in worker threads)
 - `media/voice.py` narrate(lines, folder, settings, emit) -> Narration(path, duration, words, speaker). emit(worker_id, status, message), status in working|warn
-- `media/reel.py` timeline(lines, words, duration, handle) -> the reel: {"duration", "handle", "world", "beats": [{"start", "end"}],
+- `media/reel.py` timeline(lines, words, duration, handle) -> the reel: {"duration", "handle", "series": "Train Ke Raaz #3", "world", "beats": [{"start", "end"}],
   "captions": [{"start", "end", "words": [{"text", "start", "end"}]}]}. Seconds, and scenes start on whole frames
-- `media/stage.py` check(reel, scenes, beats) -> stills, notes and errors of each scene; film(reel, scenes, folder, settings, progress) -> silent clips.
-  progress gets the number of filmed pictures of each scene, every two seconds
+- `media/stage.py` check(reel, scenes, beats, things) -> stills, notes and errors of each scene; film(reel, scenes, things, folder, settings, progress) -> silent clips;
+  portraits(things) -> a picture of each thing with its size, clips and parts. progress gets the number of filmed pictures of each scene, every two seconds
+- `media/models.py` Index.find(words, count) -> models of the free library; fetch(...) downloads one and makes it small enough
 - `media/reel.py` finish(reel, clips, sounds, voice, mood, folder, video, poster, settings) -> seconds
 
 scenes is {number of the beat from 0: code}. The code is the body of `function (b, K, P, THREE)`, described in `stage/guide.md`.
-Python serves `stage/` and the scenes to a headless Chromium on 127.0.0.1, and the page sends its pictures back. The browser has no network, and words such as
+things are what a scene gets with `P.model('name')`: a .glb file, or code, the body of `function (K, P, THREE)` that returns the thing. A scene has to have the name as a plain text
+in its code, because that is how the page knows what to load.
+Python serves `stage/`, the things and the scenes to a headless Chromium on 127.0.0.1, and the page sends its pictures back. The browser has no network, and words such as
 fetch or window are refused in a scene.
+
+`collection.py` looks for things in this order: the starter set (`stock.py`), what earlier reels used (table `things`), the library. The files are in `<data>/things`. What a reel
+only looked at is deleted when it is done, what it used is kept, and the starter set always stays. No answer from the library never stops a reel.
+
+`series.py`: the list of series is in the table `kv` under `series`, the last one is running. The reels of a series are counted from `videos.spec.series`.
 
 `pace.py` times the six steps of a run in `runs.state.clock`. The last unbroken run says how long each step takes on this computer, and from that come
 the percent and the minutes on the page.

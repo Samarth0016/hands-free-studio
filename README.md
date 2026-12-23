@@ -10,16 +10,23 @@ One page, one button. A reel is made every day by itself, and the button makes a
 | Time | Who | What |
 |---|---|---|
 | 8:00 AM | Analyst | Saves views, likes, comments and watch time in the database, then writes lessons for the team |
-| 9:00 AM | Scout | Finds 3 everyday questions, away from the ones already used, and looks the answers up in Wikipedia |
+| 9:00 AM | Scout | Finds 3 everyday questions for the series that is running, away from the ones already used, and looks the answers up in Wikipedia. When a series is complete, it chooses the next one |
 | | Writer ×3 | Writes three scripts in parallel |
 | | Critic | Checks every claim against the sources, scores the scripts and picks one. It goes back for up to 2 rewrites until it scores 8 of 10. A script with a wrong fact is never made |
 | | Voice | Reads the script aloud and finds the moment of every word |
-| | Director | Writes a 3D scene for every sentence, looks at test pictures of it and improves it |
+| | Director | Gets real 3D models of what the script talks about, writes a 3D scene for every sentence, looks at test pictures of it and improves it |
 | | Publisher | Writes the title, description and hashtags |
 | | Camera, Editor, Uploader | Plain code: films the scenes, adds captions, sounds and music, then YouTube |
 
 These six agents have an editable system prompt: Analyst, Scout, Writer, Critic, Director and Publisher. An edit applies from the
 next run. Output shapes and production rules are enforced in code, so an edit can't break the pipeline.
+
+## The series
+
+The reels come in series of about ten on one theme, and the number is on the video and in its title: "Train Ke Raaz #3". After ten reels the next series
+begins by itself, and so it goes on for as long as the studio runs. The first four themes are set in `backend/app/series.py`: trains, the kitchen, the road,
+the home. After them the Scout thinks of a new theme each time, from what viewers liked and what hasn't been there yet. `SERIES_LENGTH` in `.env` changes
+the ten. All 3D things that a series has collected stay for the ones that follow.
 
 ## How a reel is made
 
@@ -30,16 +37,28 @@ The Analyst compares these with the numbers and suggests one experiment for the 
 **The voice.** Gemini reads the whole script in one go with the voice Charon. The app lays that reading over a second one with known word times,
 so it notices skipped or repeated words, and the captions light up on the exact word. When Gemini can't read, Piper does it on this computer.
 
-**The pictures.** The Director's scenes are small pieces of Three.js code for a stage in `backend/app/stage`. The stage has about 70 ready-made
-things, from a wheel to an elephant, and takes care of light, ground, weather, camera, captions and the progress bar. `guide.md` tells the Director how
-it works. A headless Chromium without any network access draws the scenes picture by picture on the processor, so no graphics card is needed.
-A reel has about 1,000 pictures and takes a few minutes to film.
+**The pictures.** The Director's scenes are small pieces of Three.js code for a stage in `backend/app/stage`. The stage takes care of light, ground, weather,
+camera, captions and the progress bar, and `guide.md` tells the Director how it works. A headless Chromium without any network access draws the scenes picture
+by picture on the processor, so no graphics card is needed. A reel has about 1,000 pictures and takes a few minutes to film.
+
+**The 3D things.** What can be filmed comes from four places:
+
+1. The starter set, about 370 things that reels need again and again, in their real size. Some are built in code, such as a railway switch that moves
+   (`backend/app/stage/stock/*.js`). The others are hand-picked models of a free library (`stock/models.tsv`). The app fetches them once, about 400 MB, in the
+   background after its first start.
+2. The free library Objaverse. The app looks through a list of 80,000 of its models for whatever the script talks about, and shows the Director pictures of the best.
+3. What the Director builds itself, when there is no good model.
+4. Everything that earlier reels have used or built. It is kept, so the collection grows with every reel.
+
+When the library can't be reached, the reel is made with what is on the disk. Only models under CC BY 4.0 and CC0 are used, and the makers of the models are named
+in the description of the video. `backend/tools/build_models.py` makes the list and leaves out brands, characters from films and games, weapons and religion.
 
 **An example.** `backend/app/stage/example` holds a complete reel about the stones under railway tracks. The Writer and the Director learn from it,
 and the demo makes it.
 
 ## The page
 
+- **The series.** Under the headline it says which reel of which series comes next, or is being made.
 - **The button.** One press finds a new question, makes the reel and uploads it, at any time. The daily 9:00 AM reel still comes. The button turns into the
   progress of the reel, with the minutes that are left. When a run is paused, it says **Go on now** and carries on from where it stopped.
 - **The reel in the making.** First the three questions that compete, then the scenes: each one shows its test picture and lights up as it is filmed.
@@ -87,13 +106,14 @@ and carries on when you sign in again. Publish the consent screen to avoid that.
 ## Where things are kept
 
 Everything is in the Docker volume `shorts-swarm_studio`: the database `studio.db` with every script, prompt version, video and its
-numbers, and the finished videos. Working files are deleted when a reel is done. `docker compose down -v` would delete it all.
+numbers, the finished videos and the collection of 3D things. Working files are deleted when a reel is done. `docker compose down -v` would delete it all.
 
 To copy the finished videos and the database to a folder: `docker compose cp backend:/data ./backup`.
 
 ## What happens when something goes wrong
 
 - **The computer was off at 9:00.** The run starts when Docker is back.
+- **The library of 3D models doesn't answer.** The reel is made with the things that are already there.
 - **Gemini is overloaded, or an allowance or a sign-in runs out.** The run waits without using up an attempt.
 - **A step fails.** Up to 3 attempts, each carrying on from the last finished step.
 - **A scene can't be drawn.** The Director repairs it. If that doesn't work, the scene next to it stays longer.
@@ -107,6 +127,14 @@ opens on this computer, and other websites can't press its buttons.
 Until 23 December 2026 the crew made Hindi stories in two parts, with drawn pictures and three Piper voices. That version is the git tag `stories`:
 `git checkout stories` and `docker compose up -d --build` bring it back, `git checkout main` returns to the reels. It needs the `CLOUDFLARE_*` keys
 and can use `HF_TOKEN`. The reels need neither. Prompts that were edited for the stories are still in the database, under names such as `story writer`.
+
+## Thanks
+
+The 3D models come from [Objaverse 1.0](https://objaverse.allenai.org) (Allen Institute for AI), and the list of them uses the captions of
+[Cap3D](https://huggingface.co/datasets/tiange/Cap3D) (University of Michigan) and the marks of
+[Objaverse++](https://huggingface.co/datasets/cindyxl/ObjaversePlusPlus). All three are under the Open Data Commons Attribution License 1.0, and each model has the licence
+that its line in the list says. The elephant of the example reel is ["Elephant"](https://sketchfab.com/3d-models/64bced0aa85b4723bc398ea579b21350) by hendrikReyneke, CC BY 4.0.
+The stage is drawn with [Three.js](https://threejs.org), MIT.
 
 ## Develop
 

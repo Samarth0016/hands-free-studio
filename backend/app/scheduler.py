@@ -6,7 +6,7 @@ import logging
 from datetime import datetime, time, timedelta
 from pathlib import Path
 
-from . import library, pace, prompts, view
+from . import collection, library, pace, prompts, view
 from .agents import Agents
 from .config import Settings
 from .crew import AGENTS, WORKERS
@@ -74,6 +74,19 @@ class Scheduler:
             await asyncio.sleep(NUMBERS_PAUSE)
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self.looked_at.wait(), NUMBERS_SECONDS)
+
+    async def stock_up(self) -> None:
+        """Have the starter set of 3D models on the disk before a reel asks for it. What is still missing then is fetched when a scene uses it."""
+        if self.settings.demo:
+            return
+        for minutes in (0, 10, 60, 360):  # the internet can be away for a while
+            await asyncio.sleep(minutes * 60)
+            try:
+                if not (missing := await asyncio.to_thread(collection.stock_up, self.settings)):
+                    return
+                log.warning("%s of the starter 3D models are still missing", missing)
+            except Exception as e:
+                log.warning("The starter set of 3D models could not be fetched: %s", e)
 
     def make_now(self) -> None:
         """The button: a new reel from question to YouTube, or another go at one that is paused."""

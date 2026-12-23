@@ -5,14 +5,15 @@ JavaScript function:
 
     function (b, K, P, THREE) { ...your code... }
 
-`b` is the beat, `K` makes materials and solid shapes, `P` holds ready-made things, `THREE` is Three.js itself for the rare case that nothing else fits.
+`b` is the beat, `K` makes materials and solid shapes, `P` holds real 3D models and ready-made things, `THREE` is Three.js itself for the rare case that nothing else fits.
 
 - Each beat is a set of its own. Nothing carries over from one beat to the next, so add what you need again.
 - Its clock starts at 0 and ends at `b.len` seconds.
 - Units are metres, y is up, the ground is y = 0. Colours are texts like '#c23b2e'. Every turn is in degrees. A point is `[x, y, z]`.
 - The code runs once and sets everything up. Movement comes from the calls below, which are functions of time. There are no timers, no
   `requestAnimationFrame`, no `document`, no imports, no loading of files.
-- Captions, the channel's name and the progress bar are drawn for you, in the top fifth of the picture and at the bottom edge. Never add subtitles, and keep faces and everything
+- Take things in this order: a real model of this reel or of the starter set if one truly shows it, then a ready-made thing, and only then build it yourself.
+- Captions, the names of the channel and the series and the progress bar are drawn for you, in the top fifth of the picture and at the bottom edge. Never add subtitles, and keep faces and everything
   that matters below the top fifth.
 
 ## The picture is tall: 1080 x 1920
@@ -49,6 +50,8 @@ Time
 Movement of things. from and until are seconds, ease is `smooth linear in out bounce`
 - `b.move(thing, { to: [x, y, z], from, until, ease })`, `b.turn(thing, { axis: 'y', angle: 90, from, until, ease })`, `b.spin(thing, { axis: 'y', speed: 90 })`
   in degrees a second, `b.swing(thing, { axis: 'z', angle: 12, seconds: 1.6 })`, `b.shake(thing, { from, until, size: 0.02 })`
+- `b.play(model, { clip: 'walk', speed: 1, from, until })` lets a model move the way its maker made it: walk, fly, beat, turn, open. Only models that can move can do it. It
+  walks on the spot, so add a `b.move` if it has to get somewhere. What starts at `from` stands still before.
 - `b.grow(thing, { from })` pops up, `b.vanish(thing, { from })`, `b.show(thing, from, until)`, `b.drop(thing, { from, height })` falls onto its place with a thud.
 
 What the eye can't see otherwise. This is what explains
@@ -76,6 +79,7 @@ Sound
   that faces +z, `K.disc(r, m, at, turn)`, `K.sheet(w, h, m, at, turn)`, `K.capsule(r, h, m, at, turn)`.
 - `K.bar([x, y, z], [x, y, z], r, m)` between two points, `K.pipe([[x, y, z], ...], r, m)` a soft tube through points, `K.lathe([[r, y], ...], m, at)` a round body from
   its outline: bottles, bowls, domes, valves. `K.slab([[x, y], ...], depth, m, at, turn)` a flat outline with a thickness along z. `K.rock('stone')` about 1 m.
+- `K.sweep([[side, up], ...], [[x, y, z], ...], m)` pulls an outline along a line: rails, kerbs, road markings, gutters. For a line towards +z, `side` is towards +x.
 - `K.loft([[z, y, w, h], ...], m, at, turn)` a soft body along z through oval slices, from back to front: animals, muscles, fruits, boats, drops.
 - `K.sign('TEXT', { w: 1 })` is a board with words.
 - `K.group(a, b, ...)` makes one thing of several. `K.put(thing, at, turn, scale)` places it and gives it back.
@@ -83,11 +87,52 @@ Sound
   them. Use it for grains, drops, molecules, stones, bricks.
 - `K.cutaway(thing, 'z', 0)` opens a thing up: everything in front of z = 0 goes away, so that a camera at `side: 0` to 40 looks inside. Call it once the thing is in place, and
   don't move the thing afterwards. Put what is inside separately, not cut.
+- `K.xray(thing, { color, opacity: 0.14 })` turns a thing into a glowing ghost, so that what is inside it shows: a body around its lungs, a car around its engine. Make a second
+  copy for that, and change from the solid one to the ghost with `b.show`.
+- `K.paint(thing, K.mat('gold'))` gives a whole thing another material, for example a model that came without colours.
 - Numbers: `K.rnd(a, b)` random but the same in every frame, `K.mix(a, b, p)`, `K.clamp(x, 0, 1)`, `K.smooth(p)`, `K.span(t, a, b)` 0 before a and 1 after b.
+
+## The starter set: always there
+
+`P.model('rail-switch')` puts one of these on the set. They come in their real size, stand on y = 0 with their middle at x = z = 0 and face +z, unless it says otherwise, so they
+need no size and no turn. What the eye can't see without help, such as a cell or DNA, is about 1 m large. To place one, `K.put(P.model('car'), [2, 0, -1], [0, 40, 0])`.
+What is written like `.this` is a part that can be moved, shown, labelled and looked at on its own: `b.turn(gate.arm, { axis: 'z', angle: 78 })`, `b.label('chain', coach.chain)`.
+What it can do is a clip: `b.play(points, { clip: 'switch', from: 1.2 })`, and `points.moves.switch.at(1)` puts it into its last position at once. The ones with a star move in
+some way, `b.play(tiger)`.
+
+{{starter}}
+
+## P.model: the models of this reel
+
+`P.model('elephant-64bc', { height: 3 })` puts a real model on the set. The models that were found for your reel are listed below with pictures, some of them from the starter set.
+They look far better than anything made of simple shapes, so look there first, and give the hero of the reel the best of them.
+
+- Choose by the picture. Take a model only if it really is that thing and looks right, and take models that fit each other: no cartoon next to a lifelike one. Leave out what
+  shows a character from a film or a game, a brand, a god, a real person or a naked body. If none is good, use a ready-made thing or build it.
+- Unless it is from the starter set, say its real size in metres with one of `height`, `width` (along x), `length` (along z) or `size` (its longest side), and the turn that it
+  needs. It stands on y = 0 with its middle at x = z = 0.
+- A model that isn't from the starter set has to be turned until it faces +z. The first picture is taken from +z and the second from +x, so if you see its face in the first picture it is right as it is. If you see its back there: `turn: 180`.
+  If its face is in the second picture: `turn: -90`. If its back is there: `turn: 90`. If it lies on its side or stands on its nose, turn it around x or z: `turn: [-90, 0, 0]`.
+- `P.spot(model, 'front' or 'right', x, y)` is a place on it, told by where you see it in one of its two pictures: x from 0 (left) to 1 (right), y from 0 (top) to 1 (bottom). The ear of an
+  elephant could be `const ear = P.spot(elephant, 'right', 0.3, 0.35)`. Put the model on the set first, then use the place wherever a thing or a point is asked for: `b.label('kaan', ear)`,
+  `b.camera({ on: ear })` for a close-up, `b.arrow([2, 3, 1], ear)`, `b.flow([[0, 1, 0], ear])`, `b.steam(ear, {})`. It moves with the model, and `ear.add(thing)` fastens something to it.
+- Call `P.model` once for every copy that you need. A model is hollow, so after a `K.cutaway` you have to put in what is inside.
+
+## Things you build yourself
+
+Build what is neither a model nor ready-made once, in `built`: a name such as `hand-pump`, and the body of a
+
+    function (K, P, THREE) { ...your code... return thing }
+
+Then every beat gets it with `P.model('hand-pump')`, like a model, but in its own size. Build it in real metres and facing +z, out of the parts that people know it by, and don't
+use `b` in it. It may use other models with `P.model`. Put a name on every part that has to move, `const g = K.group(body, handle); g.handle = handle; return g`, and move it in a
+scene with `b.turn(pump.handle, { axis: 'x', angle: 40 })`. If several parts move together, give it a clip that is a function of how far it is, from 0 to 1:
+`g.moves = { pump: { seconds: 1.2, loop: true, at: (p) => { handle.rotation.x = 0.7 * Math.sin(p * 6.283) } } }`, and play it with `b.play(pump, { clip: 'pump' })`.
+Good things are kept for later reels. What only one beat needs, and what is just a shape or two, belongs into the beat itself.
 
 ## P: ready-made things
 
-Real sizes. They stand on y = 0 with their middle at x = z = 0 and face +z, unless it says otherwise. Use them as they are, and build only what is missing.
+Simple shapes in real sizes, for what no model shows and for things that need their own colour, number or setting. They stand on y = 0 with their middle at x = z = 0 and face +z, unless it says otherwise. Use them as they are, and build only what is missing.
 To show a small thing, don't enlarge it: point the camera at it, and it fills the picture.
 
 {{things}}
@@ -103,5 +148,7 @@ To show a small thing, don't enlarge it: point the camera at it, and it fills th
 7. Comparisons beat numbers. Two elephants on one wheel say more than "11 tons".
 
 ## Example: why there are stones under railway tracks
+
+That reel had a model `elephant-64bc`, and its director built a `wheelset`.
 
 {{example}}

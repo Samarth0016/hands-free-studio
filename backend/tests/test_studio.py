@@ -6,16 +6,17 @@ from datetime import datetime, timedelta
 
 import httpx
 import pytest
-from app import example, library, pace, prompts, scheduler, swarm, view
+from app import collection, example, library, pace, prompts, scheduler, series, swarm, view
 from app.agents import BadOutput
 from app.config import Settings
 from app.db import DB
 from app.demo import fake_answer
 from app.errors import QuotaError, SetupError
-from app.media.stage import Check, Still
+from app.media.stage import Check, Portrait, Still, used_in
 from app.media.voice import Narration
-from app.schemas import Mistake, Review, Scene, Scenes, Scouting, Script, Verdict
+from app.schemas import Built, Mistake, Review, Scene, Scenes, Scouting, Script, Theme, Thing, Verdict
 from app.youtube import YouTube
+from PIL import Image
 
 
 class FakeCall:
@@ -96,10 +97,10 @@ def studio(tmp_path, monkeypatch):
                         google_client_id="x", google_client_secret="x")
     settings.google_token_path.write_text("{}")
     s = scheduler.Scheduler(DB(tmp_path / "t.db"), settings)
-    s.agents, s.youtube, s.filmed, s.bad = FakeAgents(), FakeYouTube(settings), [], {}
+    s.agents, s.youtube, s.filmed, s.bad, s.offline, s.brought = FakeAgents(), FakeYouTube(settings), [], {}, False, set()
 
-    def film(timeline, scenes, folder, _settings, progress):
-        s.filmed.append((timeline, scenes))
+    def film(timeline, scenes, things, folder, _settings, progress):
+        s.filmed.append((timeline, scenes, {t.id: t.code for t in things}))
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "film_0_0.mp4").write_bytes(b"x")
         progress([round((b["end"] - b["start"]) * 15) for b in timeline["beats"]])  # half of every scene
@@ -112,11 +113,31 @@ def studio(tmp_path, monkeypatch):
         poster.write_bytes(b"x")
         return timeline["duration"]
 
-    def check(timeline, scenes, beats):
-        """s.bad says which codes don't run."""
-        return {b: Check(b, error=s.bad.get(scenes[b], ""), stills=[Still(0.5, b"x", [], 0.4)], sounds=[{"name": "thud", "at": 0}]) for b in beats}
+    def check(timeline, scenes, beats, things):
+        """s.bad says which codes don't run, those of the scenes and those of the things in them."""
+        def error(code):
+            return s.bad.get(code, "") or next((s.bad[t.code] for t in used_in(code, things) if t.code in s.bad), "")
+        return {b: Check(b, error=error(scenes[b]), stills=[Still(0.5, b"x", [], 0.4)], sounds=[{"name": "thud", "at": 0}],
+                         used={t.id: {"height": 3, "tint": "red"} for t in used_in(scenes[b], things)}) for b in beats}
+
+    def offer(db, settings, words, offline=False):
+        if offline:
+            return []
+        if s.offline:
+            raise httpx.ConnectError("no internet")
+        s.searched = words
+        folder = collection.folder(settings)
+        folder.mkdir(exist_ok=True)
+        found = [example.MODEL.model_copy(update={"size": [0.5, 0.5, 1]}), Thing(id="coin-1234", name="Coin", wanted="coin", uid="1234", licence="cc0", author="B", size=[1, 1, 0.1])]
+        for t in found:
+            Image.new("RGB", (600, 300)).save(folder / f"{t.id}.jpg")
+            (folder / f"{t.uid}.glb").write_bytes(b"x")
+        return found
 
     monkeypatch.setattr(swarm.voice, "narrate", lambda *_: Narration(example.VOICE, example.SECONDS, example.WORDS, "Charon"))
+    monkeypatch.setattr(swarm.collection, "offer", offer)
+    monkeypatch.setattr(swarm.collection, "bring", lambda things, _: s.brought.update(t.id for t in things))
+    monkeypatch.setattr(swarm.collection.stage, "portraits", lambda things, _: {t.id: Portrait(t.id, image=b"x", size=[1, 1, 1], parts=["handle"]) for t in things})
     monkeypatch.setattr(swarm.stage, "check", check)
     monkeypatch.setattr(swarm.stage, "film", film)
     monkeypatch.setattr(swarm.reel, "finish", finish)
@@ -143,7 +164,7 @@ def test_full_day(studio):
     assert [(r["youtube_id"], r["status"]) for r in videos(studio)] == [("y0", "Uploaded (Private)")]
     sent = studio.youtube.channel["y0"]
     assert sent["status"]["privacyStatus"] == "private" and "Source: Track ballast (Wikipedia)" in sent["snippet"]["description"]
-    timeline, scenes = studio.filmed[0]
+    timeline, scenes, _ = studio.filmed[0]
     assert timeline["handle"] == "@SochaKabhi3D" and scenes == dict(enumerate(example.SCENES))
     assert "Ballast holds the track" in next(task for shape, _, task in studio.agents.calls if shape is Script)
     tick(studio)  # nothing happens twice on one day
@@ -152,6 +173,48 @@ def test_full_day(studio):
     assert page["run"]["status"] == "done" and page["totals"] == {"reels": 1, "views": 0}
     reel = page["reels"][0]
     assert reel["youtube_id"] == "y0" and reel["visibility"] == "private" and reel["video"] == f"/api/media/{reel['id']}.mp4"
+
+
+def test_after_some_reels_the_next_series_begins(studio):
+    studio.settings.series_length = 2
+    assert view.state(studio.db, studio.settings)["series"] == {"name": "Train Ke Raaz", "reel": 1, "of": 2}
+    tick(studio)
+    assert studio.page["series"] == {"name": "Train Ke Raaz", "reel": 1, "of": 2} and studio.filmed[0][0]["series"] == "Train Ke Raaz #1"
+    for _ in range(2):
+        studio.make_now()
+        tick(studio)
+    specs = [json.loads(r["spec"]) for r in studio.db.all("SELECT spec FROM videos ORDER BY run_id")]
+    assert [s["title"].split(" | ")[1] for s in specs] == ["Train Ke Raaz #1", "Train Ke Raaz #2", "Rasoi Ke Raaz #1"]
+    assert "#TrainKeRaaz" in specs[0]["hashtags"] and "series: Rasoi Ke Raaz" in library._choices(specs[2])
+    asked = [task for shape, _, task in studio.agents.calls if shape is Scouting]
+    assert "“Train Ke Raaz”, reel 2 of about 2" in asked[1] and f"- {example.SCRIPT.question}" in asked[1] and "“Rasoi Ke Raaz”, reel 1" in asked[2]
+    assert view.state(studio.db, studio.settings)["series"] == {"name": "Rasoi Ke Raaz", "reel": 2, "of": 2}
+
+
+def test_after_the_first_series_the_scout_thinks_of_new_ones(studio):
+    studio.settings.series_length = 1
+    for number, theme in enumerate(series.FIRST):
+        series.begin(studio.db, theme)
+        studio.db.run("INSERT INTO videos (part_key, spec, status, views, created_at) VALUES (?, ?, 'Uploaded (Public)', 5, ?)",
+                      f"REEL-{number}", json.dumps({"series": theme.name, "topic": f"Topic {number}", "title": "t"}), f"2026-12-0{number + 1}")
+    assert view.state(studio.db, studio.settings)["series"] is None
+    tick(studio)
+    asked = next(task for shape, _, task in studio.agents.calls if shape is Theme)
+    assert "“Ghar Ke Raaz” is complete" in asked and "- Train Ke Raaz: 1 reels, 5 views." in asked
+    assert studio.filmed[0][0]["series"] == "Raaz Number 5 #1" and [t.name for t in series.begun(studio.db)][-1] == "Raaz Number 5"
+
+
+def test_a_reel_that_was_given_up_leaves_its_number(studio):
+    studio.agents.fail[Scenes] = RuntimeError("boom")
+    for _ in range(3):
+        tick(studio)
+        studio.agents.fail[Scenes] = RuntimeError("boom")
+        skip_wait(studio)
+    studio.agents.fail.clear()
+    studio.db.run("INSERT INTO videos (part_key, spec, status, created_at) VALUES ('REEL-lost', ?, 'Not finished', '2026-12-01')", json.dumps({"series": "Train Ke Raaz", "topic": "x"}))
+    studio.make_now()
+    tick(studio)
+    assert studio.filmed[0][0]["series"] == "Train Ke Raaz #1" and len(series.begun(studio.db)) == 1
 
 
 def test_the_page_shows_a_reel_while_it_is_made(studio):
@@ -460,14 +523,15 @@ def test_a_reel_with_a_wrong_fact_is_never_made(studio):
 
 
 def directed(studio, *answers):
-    """The director's answers, one after another. Each is a dict of beats and their code."""
+    """The director's answers, one after another. Each is a dict of beats and their code, and of names and the code of things."""
     original, left = studio.agents.ask, list(answers)
 
     async def ask(system, task, shape, check=None, fast=False):
         if shape is not Scenes or not left:
             return await original(system, task, shape, check, fast)
         studio.agents.calls.append((shape, system, task))
-        answer = Scenes(scenes=[Scene(beat=b, idea="", code=code) for b, code in left.pop(0).items()])
+        codes = left.pop(0).items()
+        answer = Scenes(built=[Built(name=n, code=c) for n, c in codes if isinstance(n, str)], scenes=[Scene(beat=b, idea="", code=c) for b, c in codes if isinstance(b, int)])
         check(answer)
         return answer
     studio.agents.ask = ask
@@ -482,14 +546,66 @@ def test_the_director_sees_the_pictures_and_repairs_a_scene(studio):
     assert tick(studio)["status"] == "done"
     assert studio.filmed[0][1] == {i: "better" if i == 1 else f"code {i + 1}" for i in range(8)}  # and the worse one is not used
     looked = [task for shape, _, task in studio.agents.calls if shape is Scenes][1]
-    assert sum(block["type"] == "image" for block in looked) == 8 and "x is not defined" in str(looked)
+    assert sum(block["type"] == "image" for block in looked) == 9 and "x is not defined" in str(looked)  # a sheet of models and 8 scenes
+
+
+PUMP = {**ALL, 1: "P.model('Hand Pump')", 2: "P.model('elephant-64bc') P.model('hand-pump')", "Hand Pump": "return pump"}
+
+
+def test_models_get_credit_and_things_are_kept(studio):
+    directed(studio, PUMP, {})
+    assert tick(studio)["status"] == "done"
+    assert studio.searched[:4] == ["railway track / rail track", "train", "train wheel", "stone / rock"]
+    first = next(task for shape, _, task in studio.agents.calls if shape is Scenes)
+    assert "`elephant-64bc`" in str(first) and sum(block["type"] == "image" for block in first) == 1
+    _, scenes, things = studio.filmed[0]
+    assert scenes[0] == "P.model('hand-pump')" and things["hand-pump"] == "return pump"
+    description = json.loads(videos(studio)[0]["spec"])["description"]
+    assert "“Elephant” by hendrikReyneke, CC BY 4.0, https://sketchfab.com/3d-models/64bced0aa85b4723bc398ea579b21350" in description and "Coin" not in description
+    pump, elephant = sorted(collection.owned(studio.db), key=lambda t: t.uid)
+    assert (pump.id[:10], pump.name, pump.code, pump.parts, pump.uses) == ("hand-pump-", "hand pump", "return pump", ["handle"], 1)
+    assert elephant.id == "elephant-64bc" and elephant.how == {"height": 3} and elephant.uses == 1
+    assert sorted(p.suffix for p in collection.folder(studio.settings).iterdir()) == [".glb", ".jpg", ".jpg"]  # the coin was only looked at
+
+
+def test_the_starter_set_is_always_there(studio):
+    directed(studio, {**ALL, 1: "P.model('car') P.model('rail-switch')", 2: "P.model('garage')", "garage": "return K.group(P.model('truck'))"}, {})
+    assert tick(studio)["status"] == "done"
+    assert {"car", "rail-switch", "garage", "truck"} <= studio.brought and "bus" not in studio.brought
+    first = str(next(task for shape, _, task in studio.agents.calls if shape is Scenes))
+    assert "- `rail-switch`: where one track splits into two" in first and "`truck`" in first and "P.truck(" not in first
+    description = json.loads(videos(studio)[0]["spec"])["description"]
+    assert description.count("sketchfab.com") == 2  # the car and the truck inside the garage
+    assert [t.name for t in collection.owned(studio.db)] == ["garage"]
+
+
+def test_a_better_thing_replaces_the_old_one_in_all_scenes(studio):
+    directed(studio, PUMP, {"hand-pump": "return better"}, {})
+    assert tick(studio)["status"] == "done" and studio.filmed[0][2]["hand-pump"] == "return better"
+
+
+def test_a_worse_thing_is_not_used(studio):
+    studio.bad = {"return worse": "TypeError"}
+    directed(studio, PUMP, {"hand-pump": "return worse", 1: "P.model('hand-pump') // new", 3: "better"}, {})
+    assert tick(studio)["status"] == "done"
+    _, scenes, things = studio.filmed[0]
+    assert things["hand-pump"] == "return pump" and scenes[0] == "P.model('hand-pump')" and scenes[2] == "better"
+
+
+def test_a_reel_is_made_without_models(studio):
+    studio.offline = True
+    directed(studio, ALL, {})
+    assert tick(studio)["status"] == "done" and not studio.db.all("SELECT * FROM things")
+    assert any("could not be reached" in e["message"] for e in studio.db.all("SELECT * FROM events"))
+    first = str(next(task for shape, _, task in studio.agents.calls if shape is Scenes))
+    assert "`rail-switch`" in first and "`truck`" not in first and "P.truck(" in first  # the simple shapes are back
 
 
 def test_a_scene_that_never_works_is_left_out(studio):
     studio.bad = {"code 2": "broken"}
     directed(studio, ALL, {2: "code 2"}, {2: "code 2"}, {2: "code 2"})
     assert tick(studio)["status"] == "done"
-    timeline, scenes = studio.filmed[0]
+    timeline, scenes, _ = studio.filmed[0]
     assert len(timeline["beats"]) == 7 and scenes[1] == "code 3" and timeline["beats"][0]["end"] == timeline["beats"][1]["start"] > 5
 
 
@@ -562,7 +678,7 @@ def test_script_rules():
 
 def test_scene_rules():
     def scenes(*beats):
-        return Scenes(scenes=[Scene(beat=b, idea="", code="x") for b in beats])
+        return Scenes(built=[], scenes=[Scene(beat=b, idea="", code="x") for b in beats])
     swarm.check_scenes(scenes(2, 1), {1, 2}, {1, 2})
     swarm.check_scenes(scenes(2), {2}, {1, 2, 3})
     for found, needed in ((scenes(1), {1, 2}), (scenes(1, 1, 2), {1}), (scenes(4), set())):

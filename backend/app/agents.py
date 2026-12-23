@@ -23,7 +23,7 @@ from langchain_openai import ChatOpenAI
 from pydantic import BaseModel
 
 from .config import Settings
-from .errors import QuotaError, SetupError
+from .errors import NO_CONNECTION, QuotaError, SetupError
 
 log = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
@@ -68,8 +68,14 @@ def _no_credit(error: Exception) -> bool:
     return getattr(error, "code", None) == "insufficient_quota"
 
 
+def _cut_off(error: Exception) -> bool:
+    """The connection was there and broke before the answer came. LangChain passes this on just as the HTTP library raised it, which can be httpx or httpx2."""
+    kinds = {kind.__name__ for kind in type(error).__mro__}
+    return "TransportError" in kinds and not kinds & NO_CONNECTION
+
+
 def _try_again(error: Exception) -> bool:
-    passing = isinstance(error, StructuredOutputError) or (isinstance(error, ModelError) and error.is_retryable)
+    passing = isinstance(error, StructuredOutputError) or _cut_off(error) or (isinstance(error, ModelError) and error.is_retryable)
     return passing and not _used_up(error) and not _no_credit(error)
 
 
@@ -110,7 +116,9 @@ class Agents:
         agent = create_agent(first, system_prompt=system, response_format=ProviderStrategy(shape, strict=True), middleware=middleware)
         try:
             result = await agent.ainvoke({"messages": [HumanMessage(task)]})
-        except (ModelError, StructuredOutputError) as e:
+        except Exception as e:
+            if not (isinstance(e, (ModelError, StructuredOutputError)) or _cut_off(e)):
+                raise
             log.warning("No answer for %s: %s", shape.__name__, " ".join(str(e).split())[:1500])
             raise self.explain(e) from e
         return result["structured_response"]
@@ -126,6 +134,6 @@ class Agents:
             return SetupError("The OpenAI account is out of credit")
         if _used_up(error):
             return QuotaError(f"Today's free Gemini requests are used up. Google gives new ones at {_renewal().astimezone(self.settings.tz):%-I:%M %p}")
-        if isinstance(error, ModelError) and error.is_retryable:
+        if _cut_off(error) or (isinstance(error, ModelError) and error.is_retryable):
             return QuotaError(f"{name} is overloaded right now", BUSY_MINUTES)
         return RuntimeError(f"{name} is not answering: {' '.join(str(error).split())[:200]}")

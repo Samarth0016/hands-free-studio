@@ -48,6 +48,8 @@ export interface AppState {
   channel: { name: string; handle: string }
   /** Who can see new reels. */
   visibility: Visibility
+  /** Where the next reel belongs, or the one that is being made. null when its series still has to be thought of. */
+  series: { name: string; reel: number; of: number } | null
   /** What has to be set up before a reel can be made. */
   missing: { label: string; hint: string }[]
   next_reel: string

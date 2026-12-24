@@ -72,8 +72,26 @@ function run() {
 
 const reel = (n, title, day, views, likes, watched, extra = {}) => ({
   id: `REEL-${n}`, title, made_at: at(day, '09:26'), youtube_id: `yt${n}`, instagram_id: '', instagram_url: '', visibility: 'public', views, likes, watched,
-  video: `/api/media/${n}.mp4`, poster: `/api/media/${n}.jpg`, ...extra,
+  video: `/api/media/${n}.mp4`, poster: `/api/media/${n}.jpg`, can_schedule: false, manual: false, ...extra,
 })
+const scheduledItems = [
+  {
+    id: 'SCHED-demo1',
+    title: 'Sample scheduled reel (11:00 AM - 11:30 AM)',
+    description: 'Scheduled inside the app',
+    hashtags: '#Shorts',
+    made_at: at(TODAY, '10:00'),
+    schedule_start: at('2026-12-24', '11:00'),
+    schedule_end: at('2026-12-24', '11:30'),
+    scheduled_at: at('2026-12-24', '11:14'),
+    visibility: 'public',
+    error: '',
+    attempts: 0,
+    video: '/api/media/4.mp4',
+    poster: '/api/media/4.jpg',
+    manual: true,
+  },
+]
 const byHand = { video: '', poster: '/api/media/wide.jpg' }
 const RAILWAY = 'Railway track par patthar kyun hote hain? 🚂 Asli wajah'
 const CHANNEL = [
@@ -94,7 +112,7 @@ function state() {
     now: now(), timezone: 'Asia/Kolkata', demo: scenario === 'demo', instagram_enabled: false, channel: { name: 'SochaKabhi', handle: '@SochaKabhi3D' },
     visibility: scenario === 'public' ? 'public' : visibility,
     missing: scenario === 'setup' ? [{ label: 'YouTube sign-in', hint: 'Run: docker compose run --rm --service-ports signin' }] : [],
-    next_reel: at('2026-12-24', '09:00'), usual_minutes: 26, run: run(), reels,
+    next_reel: at('2026-12-24', '09:00'), usual_minutes: 26, run: run(), scheduled: scenario === 'empty' ? [] : scheduledItems, reels,
     totals: { reels: reels.length, views: reels.reduce((sum, { views }) => sum + views, 0) },
   }
 }

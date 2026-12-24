@@ -1,4 +1,4 @@
-import type { AppState, PromptItem, Visibility } from './types'
+import type { AppState, PromptItem, ScheduleInput, ScheduledPost, Visibility } from './types'
 
 /** The backend answered and said no; the message is written for the reader. */
 export class RejectedError extends Error {}
@@ -24,8 +24,53 @@ function readDetail(detail: unknown): string {
 
 export const fetchState = (signal: AbortSignal) => request<AppState>('/api/state', { signal })
 
-/** Makes a new reel from question to YouTube, or goes on with a paused one. */
-export const makeReel = () => request<unknown>('/api/runs', { method: 'POST' })
+/** Makes a new reel from question to YouTube, or goes on with a paused one. Optionally schedules when to post it. */
+export const makeReel = (schedule?: ScheduleInput) =>
+  request<unknown>('/api/runs', {
+    method: 'POST',
+    ...(schedule
+      ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ schedule }) }
+      : {}),
+  })
+
+/** Uploads a local video file into the app and schedules it to post inside a time window. */
+export async function uploadScheduledVideo(
+  file: File,
+  params: { title: string; start_time: string; end_time: string; date?: string; visibility: Visibility; description?: string; hashtags?: string },
+): Promise<ScheduledPost> {
+  const query = new URLSearchParams({
+    title: params.title,
+    start_time: params.start_time,
+    end_time: params.end_time,
+    visibility: params.visibility,
+  })
+  if (params.date) query.set('date', params.date)
+  if (params.description) query.set('description', params.description)
+  if (params.hashtags) query.set('hashtags', params.hashtags)
+  const response = await fetch(`/api/scheduled/upload?${query.toString()}`, {
+    method: 'POST',
+    headers: { 'Content-Type': file.type || 'video/mp4' },
+    body: file,
+  })
+  if (response.ok) return response.json()
+  if (response.status === 422) {
+    const body = await response.json().catch(() => null)
+    throw new RejectedError(readDetail(body?.detail))
+  }
+  throw new Error(`${response.status} from /api/scheduled/upload`)
+}
+
+export const scheduleVideo = (partKey: string, schedule: ScheduleInput) =>
+  request<ScheduledPost>(`/api/videos/${encodeURIComponent(partKey)}/schedule`, put(schedule))
+
+export const postVideoNow = (partKey: string) =>
+  request<unknown>(`/api/videos/${encodeURIComponent(partKey)}/post`, { method: 'POST' })
+
+export const unscheduleVideo = (partKey: string) =>
+  request<unknown>(`/api/videos/${encodeURIComponent(partKey)}/schedule`, { method: 'DELETE' })
+
+export const deleteUnpostedVideo = (partKey: string) =>
+  request<unknown>(`/api/videos/${encodeURIComponent(partKey)}`, { method: 'DELETE' })
 
 /** Asks for fresh numbers from YouTube. They arrive with one of the next states. */
 export const askForNumbers = () => request<unknown>('/api/numbers', { method: 'POST' })

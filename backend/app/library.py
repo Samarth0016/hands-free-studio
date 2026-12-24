@@ -24,8 +24,8 @@ def visibility(db: DB, settings: Settings) -> str:
 
 
 def _is_reel(spec: dict) -> bool:
-    """The first weeks had stories in two parts. They still count for the numbers, but not as questions that were used."""
-    return not spec.get("dialogue")
+    """The first weeks had stories in two parts, and scheduled uploads may be manual. Neither is an AI reel topic."""
+    return not spec.get("dialogue") and not spec.get("manual")
 
 
 def used_topics(db: DB) -> str:
@@ -58,7 +58,7 @@ def results(db: DB) -> list[str]:
 
 
 def _choices(spec: dict) -> str:
-    if "hook" not in spec:
+    if "hook" not in spec or spec.get("manual"):
         return "uploaded by hand"
     kind = f"surprise: {spec.get('surprise', spec['core_message'])}" if _is_reel(spec) else f"story, part {spec['part_number']} of {spec['total_parts']}"
     return f"{kind} | hook ({spec['hook_type']}): {spec['hook']} | sent to: {spec['share_with']} | topic: {spec['topic']}"

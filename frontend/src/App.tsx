@@ -4,6 +4,7 @@ import { Hero } from './components/Hero'
 import { Making } from './components/Making'
 import { Prompts } from './components/Prompts'
 import { Reels } from './components/Reels'
+import { ScheduledPosts } from './components/ScheduledPosts'
 import { makeClock } from './format'
 import { OFFLINE, say } from './say'
 import { useLiveState } from './useLiveState'
@@ -25,10 +26,11 @@ export default function App() {
     <>
       <Header channel={state?.channel ?? null} onPrompts={() => setPromptsOpen(true)} />
       <main>
-        <Hero state={state} moment={moment} refresh={refresh} />
+        <Hero state={state} moment={moment} clock={clock} refresh={refresh} />
         {/* A paused reel keeps its scenes on the page. */}
         {!offline && state?.run && !state.run.finished_at && <Making run={state.run} />}
-        {state && clock && <Reels state={state} clock={clock} />}
+        {state && clock && <ScheduledPosts state={state} clock={clock} refresh={refresh} />}
+        {state && clock && <Reels state={state} clock={clock} refresh={refresh} />}
       </main>
       {clock && <Prompts open={promptsOpen} onClose={() => setPromptsOpen(false)} offline={offline} clock={clock} />}
     </>

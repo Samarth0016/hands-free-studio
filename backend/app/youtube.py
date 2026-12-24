@@ -92,7 +92,7 @@ class YouTube:
         save(youtube_tried=1)
         youtube_id = found or self._insert(youtube, spec, json.loads(row["result"])["video_path"], visibility)
         # The numbers may have been read in the meantime, and then this reel was taken for one that somebody uploaded by hand.
-        db.run("DELETE FROM videos WHERE youtube_id = ? AND run_id IS NULL", youtube_id)
+        db.run("DELETE FROM videos WHERE youtube_id = ? AND run_id IS NULL AND part_key != ?", youtube_id, spec.part_key)
         save(youtube_id=youtube_id, status=f"Uploaded ({visibility.title()})")
 
     def _insert(self, youtube, spec: Reel, video: str, visibility: str) -> str:

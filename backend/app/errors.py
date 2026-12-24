@@ -1,6 +1,7 @@
 import socket
 
 import httpx
+import httpx2
 
 
 class SetupError(Exception):
@@ -23,7 +24,7 @@ def pause(error: BaseException) -> tuple[str, int] | None:
         return str(error), error.wait_minutes
     seen: BaseException | None = error
     while seen:  # libraries wrap the connection error in their own
-        if isinstance(seen, (socket.gaierror, httpx.ConnectError, httpx.ConnectTimeout)):
+        if isinstance(seen, (socket.gaierror, httpx.ConnectError, httpx.ConnectTimeout, httpx2.ConnectError, httpx2.ConnectTimeout)):
             return "No internet connection right now", 5
         seen = seen.__cause__ or seen.__context__
     return None

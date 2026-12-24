@@ -130,6 +130,7 @@ class Reel(BaseModel):
     description: str
     hashtags: str
     filename: str
+    manual: bool = False
 
 
 class Rendered(BaseModel):

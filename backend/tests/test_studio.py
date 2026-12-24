@@ -5,6 +5,7 @@ import sqlite3
 from datetime import datetime, timedelta
 
 import httpx
+import httpx2
 import pytest
 from app import example, library, pace, prompts, scheduler, swarm, view
 from app.agents import BadOutput
@@ -326,9 +327,10 @@ def test_setup_and_quota_pauses_use_no_attempt(studio):
     assert (run["status"], run["attempt"]) == ("done", 1)
 
 
-def test_a_lost_internet_connection_uses_no_attempt(studio):
+@pytest.mark.parametrize("connection_error", [httpx.ConnectError, httpx2.ConnectError, httpx2.ConnectTimeout])
+def test_a_lost_internet_connection_uses_no_attempt(studio, connection_error):
     wrapped = RuntimeError("The model did not answer")
-    wrapped.__cause__ = httpx.ConnectError("[Errno -2] Name or service not known")
+    wrapped.__cause__ = connection_error("All connection attempts failed")
     studio.agents.fail[Review] = wrapped
     run = tick(studio)
     assert (run["status"], run["attempt"], run["error"]) == ("waiting", 1, "No internet connection right now")

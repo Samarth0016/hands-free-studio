@@ -72,10 +72,24 @@ export function say({ run, missing, demo, instagram_enabled, visibility, usual_m
       text: `${run.problem ? `${stop(run.problem)} ` : ''}The next one comes ${next}.`,
     }
   }
+  if (run.schedule_missed) {
+    return {
+      ...idle,
+      mood: 'happy',
+      headline: 'Your reel is ready',
+      text: 'The posting window passed. You can reschedule it from Your reels.',
+    }
+  }
   return {
     ...idle,
     mood: 'happy',
-    headline: demo ? 'Your demo reel is ready' : instagram_enabled ? 'Your new reel is on YouTube & Instagram' : 'Your new reel is on YouTube',
+    headline: demo
+      ? 'Your demo reel is ready'
+      : run.scheduled_at
+        ? `Your reel is scheduled ${clock.when(run.scheduled_at)}`
+        : instagram_enabled
+          ? 'Your new reel is on YouTube & Instagram'
+          : 'Your new reel is on YouTube',
     text: `The next one comes ${next}.`,
   }
 }

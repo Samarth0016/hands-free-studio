@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 from app.agents import Agents, BadOutput
 from app.config import Settings
-from app.errors import QuotaError, SetupError
+from app.errors import QuotaError, SetupError, pause
 from app.schemas import Lessons, Listing, Review, Scenes, Scouting, Script
 from langchain.agents.structured_output import ProviderStrategy
 
@@ -15,6 +15,7 @@ GOOD = {"what_works": ["a"], "what_to_avoid": [], "next_experiment": "b"}
 BAD = {**GOOD, "next_experiment": "bad"}
 SHAPES = [Lessons, Scouting, Script, Review, Scenes, Listing]
 MODELS = "first,second,third"
+CUT_OFF = 0, None
 
 
 def failure(code, message="x", status="UNAVAILABLE", **more):
@@ -35,6 +36,8 @@ def server(monkeypatch):
             gemini = "/models/" in self.path
             http.seen.append((self.path.split("/models/")[1].split(":")[0] if gemini else body["model"], body))
             status, answer = http.answers.pop(0) if len(http.answers) > 1 else http.answers[0]
+            if not status:
+                return self.connection.close()
             if status == 200:
                 text = answer if isinstance(answer, str) else json.dumps(answer)
                 answer = {"candidates": [{"content": {"role": "model", "parts": [{"text": text}]}, "finishReason": "STOP"}]} if gemini else {
@@ -136,6 +139,21 @@ def test_the_next_model_takes_over_from_a_busy_one(server):
     server.answers = [failure(503), limit("PerMinute"), failure(503), (200, GOOD)]
     assert ask().next_experiment == "b"
     assert [model for model, _ in server.seen] == ["first"] * 3 + ["second"] and len(server.waits) == 2
+
+
+def test_a_broken_connection_is_tried_again_and_then_a_reason_to_wait(server):
+    server.answers = [CUT_OFF, (200, GOOD)]
+    assert ask().next_experiment == "b" and len(server.waits) == 1
+    server.answers = [CUT_OFF]
+    with pytest.raises(QuotaError, match="overloaded"):
+        ask()
+
+
+def test_no_internet_is_a_reason_to_wait(server, monkeypatch):
+    monkeypatch.setenv("GOOGLE_GEMINI_BASE_URL", "http://127.0.0.1:9")
+    with pytest.raises(Exception) as caught:
+        ask()
+    assert pause(caught.value) == ("No internet connection right now", 5)
 
 
 def test_a_used_up_model_is_left_at_once(server):

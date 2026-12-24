@@ -95,11 +95,11 @@ const scheduledItems = [
 const byHand = { video: '', poster: '/api/media/wide.jpg' }
 const RAILWAY = 'Railway track par patthar kyun hote hain? 🚂 Asli wajah'
 const CHANNEL = [
-  reel(4, QUESTION, TODAY, 0, 0, null, { visibility: 'private' }),
-  reel(3, 'Haathi ke barabar wazan ek pahiye par?', '2026-12-22', 1840, 96, 71.4),
-  reel(1, 'Rail ki patri ke beech gap kyun hota hai?', '2026-12-21', 15312, 1204, 83.2),
-  reel(0, 'Sleeper ke upar patri kyun nahi hilti?', '2026-12-20', 912, 41, 58.9),
-  reel(2, 'Baarish mein track kyun nahi doobta?', '2026-12-19', 2671, 130, 66),
+  reel(4, `${QUESTION} | Train Ke Raaz #5`, TODAY, 0, 0, null, { visibility: 'private' }),
+  reel(3, 'Haathi ke barabar wazan ek pahiye par? | Train Ke Raaz #4', '2026-12-22', 1840, 96, 71.4),
+  reel(1, 'Rail ki patri ke beech gap kyun hota hai? | Train Ke Raaz #3', '2026-12-21', 15312, 1204, 83.2),
+  reel(0, 'Sleeper ke upar patri kyun nahi hilti? | Train Ke Raaz #2', '2026-12-20', 912, 41, 58.9),
+  reel(2, 'Baarish mein track kyun nahi doobta? | Train Ke Raaz #1', '2026-12-19', 2671, 130, 66),
   reel('a', RAILWAY, '2026-12-18', 1, 0, null, byHand), reel('b', RAILWAY, '2026-12-18', 277, 4, 61.8, byHand),
 ]
 
@@ -111,6 +111,7 @@ function state() {
   return {
     now: now(), timezone: 'Asia/Kolkata', demo: scenario === 'demo', instagram_enabled: false, channel: { name: 'SochaKabhi', handle: '@SochaKabhi3D' },
     visibility: scenario === 'public' ? 'public' : visibility,
+    series: scenario === 'two' ? null : { name: 'Train Ke Raaz', reel: { empty: 1, setup: 1, done: 6 }[scenario] ?? 5, of: 10 },
     missing: scenario === 'setup' ? [{ label: 'YouTube sign-in', hint: 'Run: docker compose run --rm --service-ports signin' }] : [],
     next_reel: at('2026-12-24', '09:00'), usual_minutes: 26, run: run(), scheduled: scenario === 'empty' ? [] : scheduledItems, reels,
     totals: { reels: reels.length, views: reels.reduce((sum, { views }) => sum + views, 0) },

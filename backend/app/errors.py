@@ -1,7 +1,4 @@
-import socket
-
-import httpx
-import httpx2
+NO_CONNECTION = {"gaierror", "ConnectError", "ConnectTimeout"}  # by name, because the libraries bring httpx and httpx2
 
 
 class SetupError(Exception):
@@ -24,7 +21,7 @@ def pause(error: BaseException) -> tuple[str, int] | None:
         return str(error), error.wait_minutes
     seen: BaseException | None = error
     while seen:  # libraries wrap the connection error in their own
-        if isinstance(seen, (socket.gaierror, httpx.ConnectError, httpx.ConnectTimeout, httpx2.ConnectError, httpx2.ConnectTimeout)):
+        if type(seen).__name__ in NO_CONNECTION:
             return "No internet connection right now", 5
         seen = seen.__cause__ or seen.__context__
     return None

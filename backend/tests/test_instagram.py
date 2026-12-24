@@ -1,19 +1,14 @@
 """Tests for Instagram Reels uploading, retries, error mapping, and pipeline integration."""
-import asyncio
-import json
-
 import httpx
 import pytest
 
-from app import example, instagram, scheduler, swarm, view
+from app import instagram, view
 from app.config import Settings
 from app.db import DB
 from app.errors import QuotaError, SetupError
 from app.instagram import CAPTION_LIMIT, Instagram, build_caption
-from app.media.stage import Check, Still
-from app.media.voice import Narration
 from app.schemas import Reel, Rendered
-from tests.test_studio import FakeAgents, FakeYouTube
+from tests.test_studio import studio, tick  # noqa: F401
 
 
 def make_reel(part_key: str = "REEL-1") -> Reel:
@@ -175,40 +170,9 @@ def test_missing_flags_partial_instagram_config(tmp_path):
     assert view.missing(complete) == []
 
 
-def test_scheduler_uploads_to_youtube_and_instagram(tmp_path, monkeypatch):
-    settings = Settings(
-        _env_file=None,
-        data_dir=tmp_path,
-        production_time="00:00",
-        analytics_time="00:00",
-        gemini_api_key="x",
-        google_client_id="x",
-        google_client_secret="x",
-        instagram_access_token="IGAAtest",
-        instagram_account_id="999",
-    )
-    settings.google_token_path.write_text("{}")
-    s = scheduler.Scheduler(DB(tmp_path / "s.db"), settings)
-    s.agents, s.youtube = FakeAgents(), FakeYouTube(settings)
-
-    def film(timeline, scenes, folder, _settings, progress):
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / "film_0_0.mp4").write_bytes(b"x")
-        return [folder / "film_0_0.mp4"]
-
-    def finish(timeline, clips, sounds, voice, mood, folder, video, poster, _settings):
-        video.write_bytes(b"x")
-        poster.write_bytes(b"x")
-        return timeline["duration"]
-
-    def check(timeline, scenes, beats):
-        return {b: Check(b, error="", stills=[Still(0.5, b"x", [], 0.4)], sounds=[{"name": "thud", "at": 0}]) for b in beats}
-
-    monkeypatch.setattr(swarm.voice, "narrate", lambda *_: Narration(example.VOICE, example.SECONDS, example.WORDS, "Charon"))
-    monkeypatch.setattr(swarm.stage, "check", check)
-    monkeypatch.setattr(swarm.stage, "film", film)
-    monkeypatch.setattr(swarm.reel, "finish", finish)
-    monkeypatch.setattr(swarm.sources, "look_up", lambda *_: [])
+def test_scheduler_uploads_to_youtube_and_instagram(studio, monkeypatch):  # noqa: F811
+    studio.settings.instagram_access_token = "IGAAtest"
+    studio.settings.instagram_account_id = "999"
 
     ig_uploads = []
 
@@ -216,11 +180,11 @@ def test_scheduler_uploads_to_youtube_and_instagram(tmp_path, monkeypatch):
         ig_uploads.append(spec.part_key)
         db.update("videos", "part_key", spec.part_key, instagram_id="ig_1", instagram_url="https://www.instagram.com/reel/ig_1/")
 
-    monkeypatch.setattr(s.instagram, "upload", fake_ig_upload)
+    monkeypatch.setattr(studio.instagram, "upload", fake_ig_upload)
 
-    asyncio.run(s.tick())
+    assert tick(studio)["status"] == "done"
     assert len(ig_uploads) == 1
-    page = view.state(s.db, settings)
+    page = view.state(studio.db, studio.settings)
     assert page["instagram_enabled"] is True
     assert page["reels"][0]["youtube_id"] == "y0"
     assert page["reels"][0]["instagram_id"] == "ig_1"

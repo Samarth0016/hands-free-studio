@@ -1,3 +1,5 @@
 * text=auto eol=lf
 *.mp4 binary
 *.png binary
+*.glb binary
+*.xz binary

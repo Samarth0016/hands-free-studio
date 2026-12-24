@@ -4,7 +4,7 @@ import re
 from datetime import datetime, time, timedelta
 from pathlib import Path
 
-from . import library, pace
+from . import library, pace, series
 from .config import Settings
 from .db import DB
 
@@ -127,6 +127,7 @@ def state(db: DB, settings: Settings) -> dict:
         "instagram_enabled": bool(settings.instagram_access_token and settings.instagram_account_id),
         "channel": db.get("channel") or {"name": settings.channel_handle.removeprefix("@"), "handle": settings.channel_handle},
         "visibility": library.visibility(db, settings),
+        "series": series.view(db, settings, json.loads(run["state"]) if run and not run["finished_at"] else {}),
         "missing": missing(settings),
         "next_reel": next_reel(settings.production_time, now, bool(made_today)), "usual_minutes": pace.estimate({}, db.get("pace", {}), 0)[1],
         "run": run_view(run, db, settings) if run else None,

@@ -1,0 +1,3 @@
+// kadhai / kadai / wok / frying oil / hot oil / deep fry: a black iron kadhai with two ring handles, 0.32 m wide, with hot `.oil` in it. The oil is at y = 0.065. Hide `.oil` for an empty one
+const iron = K.mat('iron', '#2f3136'), all = K.group(K.lathe([[0.001, 0], [0.04, 0.002], [0.09, 0.022], [0.13, 0.06], [0.155, 0.105], [0.161, 0.108], [0.151, 0.108], [0.126, 0.064], [0.087, 0.028], [0.04, 0.008], [0.001, 0.006]], iron, undefined, undefined, true), [-1, 1].map((s) => K.put(K.group(K.ring(0.032, 0.0055, iron), K.box(0.012, 0.014, 0.04, iron, [-0.026 * s, 0, 0])), [s * 0.178, 0.1, 0], [90, 0, s * 12])))
+const oil = K.disc(0.129, K.mat('water', '#d99a1e', { roughness: 0.05 }), [0, 0.065, 0], [-90, 0, 0]); all.add(oil); all.oil = oil; return all

@@ -16,13 +16,14 @@ export interface Moment {
 
 const FRESH_HOURS = 12
 
-export function say({ run, missing, demo, instagram_enabled, visibility, usual_minutes, next_reel }: AppState, clock: Clock): Moment {
+export function say({ run, missing, demo, instagram_enabled, visibility, series, usual_minutes, next_reel }: AppState, clock: Clock): Moment {
   const create = demo ? 'Create a demo reel' : visibility === 'public' ? 'Create & publish' : 'Create & upload'
   const next = clock.when(next_reel)
+  const place = series ? `Reel ${series.reel} of ${series.of} in ${series.name}.` : 'The first one of a new series.'
   const idle: Moment = {
     mood: 'curious',
     headline: `Next reel ${next}`,
-    text: `Want one now? It takes about ${usual_minutes} minutes.`,
+    text: `${place} Want it now? It takes about ${usual_minutes} minutes.`,
     button: create,
     making: false,
   }
@@ -31,7 +32,7 @@ export function say({ run, missing, demo, instagram_enabled, visibility, usual_m
     return {
       mood: 'watching',
       headline: run.question || (run.ideas.length ? 'Which kyun wins?' : 'Looking for the next kyun'),
-      text: `${run.minutes_left > 1 ? `About ${run.minutes_left} minutes` : 'About a minute'} left. You can close this page, just keep the PC on.`,
+      text: `${place} ${run.minutes_left > 1 ? `About ${run.minutes_left} minutes` : 'About a minute'} left. You can close this page, just keep the PC on.`,
       button: '',
       making: true,
     }

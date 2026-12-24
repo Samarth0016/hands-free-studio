@@ -60,5 +60,6 @@ def results(db: DB) -> list[str]:
 def _choices(spec: dict) -> str:
     if "hook" not in spec or spec.get("manual"):
         return "uploaded by hand"
-    kind = f"surprise: {spec.get('surprise', spec['core_message'])}" if _is_reel(spec) else f"story, part {spec['part_number']} of {spec['total_parts']}"
+    series = f"series: {spec['series']} | " if spec.get("series") else ""
+    kind = f"{series}surprise: {spec.get('surprise', spec['core_message'])}" if _is_reel(spec) else f"story, part {spec['part_number']} of {spec['total_parts']}"
     return f"{kind} | hook ({spec['hook_type']}): {spec['hook']} | sent to: {spec['share_with']} | topic: {spec['topic']}"

@@ -24,7 +24,7 @@ scheduler = Scheduler(db, settings)
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    tasks = [asyncio.create_task(job()) for job in (scheduler.forever, scheduler.keep_numbers_fresh)]
+    tasks = [asyncio.create_task(job()) for job in (scheduler.forever, scheduler.keep_numbers_fresh, scheduler.stock_up)]
     yield
     for task in tasks:
         task.cancel()

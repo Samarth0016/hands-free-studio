@@ -77,6 +77,14 @@ function Card({ reel, clock, demo, best, playing, onPlay }: CardProps) {
           Make it public
         </a>
       )}
+      {reel.instagram_url && (
+        <>
+          {reel.visibility === 'private' && ' · '}
+          <a className="reel-publish" href={reel.instagram_url} target="_blank" rel="noreferrer">
+            View on Instagram
+          </a>
+        </>
+      )}
     </li>
   )
 }

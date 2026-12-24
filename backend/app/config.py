@@ -41,6 +41,13 @@ class Settings(BaseSettings):
     youtube_privacy: str = "private"
     youtube_category_id: str = "27"  # Education
 
+    instagram_access_token: str = ""
+    instagram_account_id: str = ""
+    instagram_api_version: str = "v21.0"
+    instagram_graph_host: str = ""  # defaults to graph.instagram.com for IG* tokens, else graph.facebook.com
+    instagram_share_to_feed: bool = True
+    instagram_upload_when_private: bool = True
+
     @property
     def tz(self) -> ZoneInfo:
         return ZoneInfo(self.timezone)

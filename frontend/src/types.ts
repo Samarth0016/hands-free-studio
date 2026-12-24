@@ -30,6 +30,8 @@ export interface Reel {
   title: string
   made_at: string
   youtube_id: string
+  instagram_id?: string
+  instagram_url?: string
   /** '' when it is not on YouTube. */
   visibility: Visibility | ''
   views: number
@@ -45,6 +47,7 @@ export interface AppState {
   now: string
   timezone: string
   demo: boolean
+  instagram_enabled?: boolean
   channel: { name: string; handle: string }
   /** Who can see new reels. */
   visibility: Visibility

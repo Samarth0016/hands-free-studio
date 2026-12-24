@@ -16,7 +16,7 @@ export interface Moment {
 
 const FRESH_HOURS = 12
 
-export function say({ run, missing, demo, visibility, usual_minutes, next_reel }: AppState, clock: Clock): Moment {
+export function say({ run, missing, demo, instagram_enabled, visibility, usual_minutes, next_reel }: AppState, clock: Clock): Moment {
   const create = demo ? 'Create a demo reel' : visibility === 'public' ? 'Create & publish' : 'Create & upload'
   const next = clock.when(next_reel)
   const idle: Moment = {
@@ -75,7 +75,7 @@ export function say({ run, missing, demo, visibility, usual_minutes, next_reel }
   return {
     ...idle,
     mood: 'happy',
-    headline: demo ? 'Your demo reel is ready' : 'Your new reel is on YouTube',
+    headline: demo ? 'Your demo reel is ready' : instagram_enabled ? 'Your new reel is on YouTube & Instagram' : 'Your new reel is on YouTube',
     text: `The next one comes ${next}.`,
   }
 }

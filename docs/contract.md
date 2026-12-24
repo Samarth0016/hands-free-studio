@@ -7,19 +7,19 @@ LangChain agents (editable system prompt): analyst, scout, writer, critic, direc
 Production workers (code, no prompt): voice, camera, editor, uploader
 
 Flow: analyst (08:00) | 09:00: scout + Wikipedia -> writer x3 in parallel -> critic picks, writer and critic polish -> voice (its word times are the clock)
--> director (scenes, test pictures, improvements) -> publisher -> camera -> editor -> uploader (YouTube, private by default)
+-> director (scenes, test pictures, improvements) -> publisher -> camera -> editor -> uploader (YouTube, private by default; Instagram Reels when configured)
 
 ## HTTP (FastAPI on :8000, nginx in the frontend container proxies /api)
 GET /api/state, everything the page shows
 {
- "now": iso, "timezone": "Asia/Kolkata", "demo": bool, "channel": {"name", "handle"},
- "visibility": "private|unlisted|public",                    // who can see new reels
+ "now": iso, "timezone": "Asia/Kolkata", "demo": bool, "instagram_enabled": bool, "channel": {"name", "handle"},
+ "visibility": "private|unlisted|public",                    // who can see new reels on YouTube
  "missing": [{"label": "YouTube sign-in", "hint": str}],     // what has to be set up first
  "next_reel": iso, "usual_minutes": int,
  "run": null | {"id": int, "status": "running|retrying|waiting|done|failed", "started_at": iso, "finished_at": iso|null, "goes_on_at": iso|null,
          "problem": str, "ideas": [question], "question": str, "doing": str, "percent": int, "minutes_left": int,
          "scenes": [{"text": str, "picture": url|"", "filmed": 0..1}]},     // the one that runs, or the last one
- "reels": [{"id", "title", "made_at": iso, "youtube_id", "visibility": "private|unlisted|public|", "views": int, "likes": int, "watched": percent|null,
+ "reels": [{"id", "title", "made_at": iso, "youtube_id", "instagram_id", "instagram_url", "visibility": "private|unlisted|public|", "views": int, "likes": int, "watched": percent|null,
             "video": url|"", "poster": url|""}],              // newest first, max 60. Uploaded by hand: no video, and the poster is on YouTube
  "totals": {"reels": int, "views": int}
 }

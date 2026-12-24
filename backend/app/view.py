@@ -16,11 +16,18 @@ def missing(settings: Settings) -> list[dict]:
     if settings.demo:
         return []
     client = bool(settings.google_client_id and settings.google_client_secret)
-    return [{"label": label, "hint": hint} for ok, label, hint in (
+    ig_partial = bool(settings.instagram_access_token) ^ bool(settings.instagram_account_id)
+    items = [{"label": label, "hint": hint} for ok, label, hint in (
         (settings.gemini_api_key or settings.openai_api_key, "Gemini or OpenAI", "Set GEMINI_API_KEY (free) or OPENAI_API_KEY in .env"),
         (client and settings.google_token_path.is_file(), "YouTube sign-in",
          "Run: docker compose run --rm --service-ports signin" if client else "Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env"),
     ) if not ok]
+    if ig_partial:
+        items.append({
+            "label": "Instagram setup",
+            "hint": "Set both INSTAGRAM_ACCESS_TOKEN and INSTAGRAM_ACCOUNT_ID in .env (or leave both blank to skip Instagram)",
+        })
+    return items
 
 
 def next_reel(at: str, now: datetime, handled_today: bool) -> str:
@@ -65,7 +72,8 @@ def video_view(row: dict) -> dict:
     here = bool(result) and Path(result["video_path"]).is_file()
     return {
         "id": row["part_key"], "title": json.loads(row["spec"])["title"], "made_at": row["created_at"],
-        "youtube_id": row["youtube_id"], "visibility": seen_by[1].lower() if seen_by else "",
+        "youtube_id": row["youtube_id"], "instagram_id": row.get("instagram_id", ""), "instagram_url": row.get("instagram_url", ""),
+        "visibility": seen_by[1].lower() if seen_by else "",
         **{k: row[k] for k in ("views", "likes", "watched")},
         # A reel that was uploaded by hand has no file here, only its picture on YouTube.
         "video": f"/api/media/{row['part_key']}.mp4" if here else "",
@@ -87,6 +95,7 @@ def state(db: DB, settings: Settings) -> dict:
     finished = "(youtube_id != '' AND status != 'Removed from YouTube') OR status IN ('Rendered', 'Demo, not uploaded')"
     return {
         "now": now.isoformat(timespec="seconds"), "timezone": settings.timezone, "demo": settings.demo,
+        "instagram_enabled": bool(settings.instagram_access_token and settings.instagram_account_id),
         "channel": db.get("channel") or {"name": settings.channel_handle.removeprefix("@"), "handle": settings.channel_handle},
         "visibility": library.visibility(db, settings),
         "missing": missing(settings),

@@ -81,14 +81,24 @@ export function Hero({ state, moment, refresh }: Props) {
 /** What to do with the reel that was just finished. */
 function NewReel({ state }: { state: AppState }) {
   const [reel] = state.reels
-  if (!reel?.youtube_id) return null
+  if (!reel?.youtube_id && !reel?.instagram_url) return null
   return (
     <>
-      <a href={`https://www.youtube.com/shorts/${reel.youtube_id}`} target="_blank" rel="noreferrer">Watch it</a>
-      {reel.visibility === 'private' && (
+      {reel.youtube_id && (
         <>
-          {' or '}
-          <a href={`https://studio.youtube.com/video/${reel.youtube_id}/edit`} target="_blank" rel="noreferrer">make it public</a>
+          <a href={`https://www.youtube.com/shorts/${reel.youtube_id}`} target="_blank" rel="noreferrer">Watch it</a>
+          {reel.visibility === 'private' && (
+            <>
+              {' or '}
+              <a href={`https://studio.youtube.com/video/${reel.youtube_id}/edit`} target="_blank" rel="noreferrer">make it public</a>
+            </>
+          )}
+        </>
+      )}
+      {reel.instagram_url && (
+        <>
+          {reel.youtube_id ? ' · ' : ''}
+          <a href={reel.instagram_url} target="_blank" rel="noreferrer">Watch on Instagram</a>
         </>
       )}
       {'. '}
@@ -122,6 +132,7 @@ function WhoCanSee({ state, refresh }: { state: AppState; refresh: () => void })
       <button type="button" className="link" onClick={() => change(now === 'public' ? 'private' : 'public')}>
         {now === 'public' ? 'Keep them private instead' : 'Publish them right away instead'}
       </button>
+      {state.instagram_enabled && ' Instagram Reels are published publicly.'}
       {failed && <span role="alert"> That wasn’t saved, the studio didn’t answer.</span>}
     </p>
   )

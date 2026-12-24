@@ -71,7 +71,7 @@ function run() {
 // --- the channel -------------------------------------------------------------
 
 const reel = (n, title, day, views, likes, watched, extra = {}) => ({
-  id: `REEL-${n}`, title, made_at: at(day, '09:26'), youtube_id: `yt${n}`, visibility: 'public', views, likes, watched,
+  id: `REEL-${n}`, title, made_at: at(day, '09:26'), youtube_id: `yt${n}`, instagram_id: '', instagram_url: '', visibility: 'public', views, likes, watched,
   video: `/api/media/${n}.mp4`, poster: `/api/media/${n}.jpg`, ...extra,
 })
 const byHand = { video: '', poster: '/api/media/wide.jpg' }
@@ -91,7 +91,7 @@ function state() {
     demo: [reel(4, QUESTION, TODAY, 0, 0, null, { youtube_id: '', visibility: '' })],
   }[scenario] ?? CHANNEL.slice(1)
   return {
-    now: now(), timezone: 'Asia/Kolkata', demo: scenario === 'demo', channel: { name: 'SochaKabhi', handle: '@SochaKabhi3D' },
+    now: now(), timezone: 'Asia/Kolkata', demo: scenario === 'demo', instagram_enabled: false, channel: { name: 'SochaKabhi', handle: '@SochaKabhi3D' },
     visibility: scenario === 'public' ? 'public' : visibility,
     missing: scenario === 'setup' ? [{ label: 'YouTube sign-in', hint: 'Run: docker compose run --rm --service-ports signin' }] : [],
     next_reel: at('2026-12-24', '09:00'), usual_minutes: 26, run: run(), reels,

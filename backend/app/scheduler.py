@@ -12,6 +12,7 @@ from .config import Settings
 from .crew import AGENTS, WORKERS
 from .db import DB, now_iso
 from .errors import pause
+from .instagram import Instagram
 from .media import piper_voice
 from .schemas import Lessons
 from .swarm import Production
@@ -43,7 +44,7 @@ class CantStart(Exception):
 class Scheduler:
     def __init__(self, db: DB, settings: Settings):
         self.db, self.settings = db, settings
-        self.agents, self.youtube = Agents(settings), YouTube(settings)
+        self.agents, self.youtube, self.instagram = Agents(settings), YouTube(settings), Instagram(settings)
         self.wake, self.looked_at = asyncio.Event(), asyncio.Event()
 
     async def forever(self) -> None:
@@ -132,7 +133,7 @@ class Scheduler:
         if number > self.settings.max_attempts:
             return self.close(run, run["error"] or "The run kept being interrupted")
         self.db.update("runs", "id", run["id"], status="running", attempt=number, next_attempt_at=None, error="")
-        production = Production(self.db, self.settings, self.agents, self.youtube, run)
+        production = Production(self.db, self.settings, self.agents, self.youtube, run, instagram=self.instagram)
         if state.get("clock", {}).get("since"):  # the app was closed in the middle of a step
             production.keep(clock=pace.stop(state["clock"], count=False))
         if "prompts" not in production.state:

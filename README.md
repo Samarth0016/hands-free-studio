@@ -16,7 +16,7 @@ One page, one button. A reel is made every day by itself, and the button makes a
 | | Voice | Reads the script aloud and finds the moment of every word |
 | | Director | Writes a 3D scene for every sentence, looks at test pictures of it and improves it |
 | | Publisher | Writes the title, description and hashtags |
-| | Camera, Editor, Uploader | Plain code: films the scenes, adds captions, sounds and music, then YouTube |
+| | Camera, Editor, Uploader | Plain code: films the scenes, adds captions, sounds and music, then uploads to YouTube (and Instagram Reels when configured) |
 
 These six agents have an editable system prompt: Analyst, Scout, Writer, Critic, Director and Publisher. An edit applies from the
 next run. Output shapes and production rules are enforced in code, so an edit can't break the pipeline.
@@ -57,6 +57,7 @@ One reel is made at a time. The page can be closed, the work goes on as long as 
 |---|---|---|
 | Scripts, scenes and voice | [Gemini](https://aistudio.google.com/apikey), `GEMINI_API_KEY` | Reported as 20 requests a day for each model. A reel takes about 8 to 14, and four more models take over at the limit |
 | YouTube | [Google Cloud](https://console.cloud.google.com/), `GOOGLE_*` | Far more than this app uses |
+| Instagram Reels (optional) | [Meta for Developers](https://developers.facebook.com/), `INSTAGRAM_ACCESS_TOKEN`, `INSTAGRAM_ACCOUNT_ID` | Up to 50–100 API-published posts per 24 hours |
 
 Google decides Gemini's free limits and shows yours in AI Studio. Free requests also come last when Google is busy: the run then pauses and tries again
 every 10 minutes. On the free tier Google may use the text to improve its products.

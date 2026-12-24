@@ -14,6 +14,7 @@ from . import example, library, pace, sources
 from .agents import Agents, BadOutput
 from .config import Settings
 from .db import DB, now_iso
+from .instagram import Instagram
 from .media import captions, reel, sound, stage, voice
 from .schemas import Listing, Mistake, Reel, Rendered, Review, Scenes, Scouting, Script, Verdict
 from .youtube import YouTube
@@ -103,8 +104,9 @@ def trouble(check: stage.Check) -> float:
 
 
 class Production:
-    def __init__(self, db: DB, settings: Settings, agents: Agents, youtube: YouTube, run: dict):
+    def __init__(self, db: DB, settings: Settings, agents: Agents, youtube: YouTube, run: dict, instagram: Instagram | None = None):
         self.db, self.settings, self.agents, self.youtube = db, settings, agents, youtube
+        self.instagram = instagram or Instagram(settings)
         self.run = run
         self.state: dict = json.loads(run["state"])
         self.folder = library.folder(settings, run["id"])
@@ -422,10 +424,20 @@ class Production:
         self.done("editor", f"Finished a {duration:.0f} second reel")
 
     async def upload(self) -> None:
-        self.work("uploader", "Uploading to YouTube")
         visibility = library.visibility(self.db, self.settings)
-        await asyncio.to_thread(self.youtube.upload, self.db, self.spec(), visibility)
-        self.done("uploader", "Demo run, nothing was uploaded" if self.settings.demo else f"The reel is on YouTube as {visibility}")
+        spec = self.spec()
+        self.work("uploader", "Uploading to YouTube")
+        await asyncio.to_thread(self.youtube.upload, self.db, spec, visibility)
+        if self.settings.demo:
+            return self.done("uploader", "Demo run, nothing was uploaded")
+        ig_uploaded = False
+        if self.instagram.enabled and (visibility == "public" or self.settings.instagram_upload_when_private):
+            self.work("uploader", "Uploading to Instagram")
+            await asyncio.to_thread(self.instagram.upload, self.db, spec)
+            ig_uploaded = True
+        where = "YouTube and Instagram" if ig_uploaded else "YouTube"
+        msg = f"The reel is on {where} ({visibility} on YouTube)" if ig_uploaded else f"The reel is on YouTube as {visibility}"
+        self.done("uploader", msg)
 
     def work(self, agent: str, message: str) -> None:
         self.db.crew(agent, "working", message)

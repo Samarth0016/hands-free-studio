@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { Header } from './components/Header'
 import { Hero } from './components/Hero'
 import { Making } from './components/Making'
-import { ModelUsage } from './components/ModelUsage'
 import { Prompts } from './components/Prompts'
 import { Reels } from './components/Reels'
 import { makeClock } from './format'
@@ -29,7 +28,6 @@ export default function App() {
         <Hero state={state} moment={moment} refresh={refresh} />
         {/* A paused reel keeps its scenes on the page. */}
         {!offline && state?.run && !state.run.finished_at && <Making run={state.run} />}
-        {state?.model_usage && <ModelUsage usage={state.model_usage} />}
         {state && clock && <Reels state={state} clock={clock} refresh={refresh} />}
       </main>
       {clock && <Prompts open={promptsOpen} onClose={() => setPromptsOpen(false)} offline={offline} clock={clock} />}

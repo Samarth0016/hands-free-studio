@@ -23,12 +23,6 @@ export function makeClock(timezone: string, now: number) {
     },
     /** How long ago, in hours. */
     hoursSince: (iso: string) => (now - Date.parse(iso)) / 3_600_000,
-    /** YYYY-MM-DD in the app's timezone. */
-    todayDate: () => day.format(now),
-    /** YYYY-MM-DD for an ISO timestamp in the app's timezone. */
-    dateOf: (iso: string) => day.format(new Date(iso)),
-    /** HH:MM (24h) for time inputs in the app's timezone. */
-    hhmm: (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso)),
   }
   return clock
 }

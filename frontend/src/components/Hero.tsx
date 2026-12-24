@@ -1,33 +1,23 @@
 import { useEffect, useState } from 'react'
 import { makeReel, RejectedError, saveVisibility } from '../api'
-import type { Clock } from '../format'
 import type { Moment } from '../say'
-import type { AppState, ScheduleInput, Visibility } from '../types'
+import type { AppState, Visibility } from '../types'
 import { MakeButton } from './MakeButton'
 import { Mascot } from './Mascot'
 import { Question } from './Question'
-import { ScheduleFields } from './ScheduleFields'
 import './Hero.css'
 
 interface Props {
   state: AppState | null
   moment: Moment | null
-  clock: Clock | null
   refresh: () => void
 }
 
 /** The next reel: when it comes, or how far it is, and the button that makes one now. */
-export function Hero({ state, moment, clock, refresh }: Props) {
+export function Hero({ state, moment, refresh }: Props) {
   const [starting, setStarting] = useState(false)
   const [problem, setProblem] = useState('')
   const [near, setNear] = useState(false)
-  const [scheduleOn, setScheduleOn] = useState(false)
-  const [schedule, setSchedule] = useState<ScheduleInput>({
-    date: '',
-    start_time: '11:00',
-    end_time: '11:30',
-    visibility: 'public',
-  })
   const making = starting || !!moment?.making
   const run = state?.run
 
@@ -40,7 +30,7 @@ export function Hero({ state, moment, clock, refresh }: Props) {
     setStarting(true)
     setProblem('')
     try {
-      await makeReel(scheduleOn ? schedule : undefined)
+      await makeReel()
       refresh()
       window.setTimeout(() => setStarting(false), 6_000)
     } catch (error) {
@@ -72,33 +62,13 @@ export function Hero({ state, moment, clock, refresh }: Props) {
           {(moment.button || making) && state && (
             <>
               <MakeButton
-                label={scheduleOn && !making && moment.button ? 'Create & schedule' : moment.button}
+                label={moment.button}
                 progress={making ? { doing: (!starting && run?.doing) || 'Starting', percent: starting ? 0 : (run?.percent ?? 0) } : null}
                 onPress={press}
                 onNear={setNear}
               />
               {problem && !making && <p className="hero-problem" role="alert">{problem}</p>}
-              {!making && moment.button && clock && (
-                <div className="hero-schedule">
-                  <div className="hero-mode" role="group" aria-label="When to post">
-                    <button type="button" aria-pressed={!scheduleOn} onClick={() => setScheduleOn(false)}>
-                      Post right away
-                    </button>
-                    <button type="button" aria-pressed={scheduleOn} onClick={() => setScheduleOn(true)}>
-                      Scheduled post
-                    </button>
-                  </div>
-                  {scheduleOn && (
-                    <div className="hero-schedule-box">
-                      <ScheduleFields value={schedule} onChange={setSchedule} minDate={clock.todayDate()} idPrefix="hero-sched" />
-                      <p className="hero-schedule-note">
-                        Filming starts now. Leave the date blank to use the next available posting window.
-                      </p>
-                    </div>
-                  )}
-                </div>
-              )}
-              {!scheduleOn && <WhoCanSee state={state} refresh={refresh} />}
+              <WhoCanSee state={state} refresh={refresh} />
             </>
           )}
           <p className="visually-hidden" role="status">{moment.making ? run?.doing : ''}</p>

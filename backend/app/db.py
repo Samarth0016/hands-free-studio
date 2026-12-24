@@ -15,10 +15,7 @@ CREATE TABLE IF NOT EXISTS videos (
   youtube_id TEXT DEFAULT '', youtube_tried INTEGER DEFAULT 0, instagram_id TEXT DEFAULT '',
   instagram_url TEXT DEFAULT '', instagram_container_id TEXT DEFAULT '', views INTEGER DEFAULT 0,
   likes INTEGER DEFAULT 0, comments INTEGER DEFAULT 0, created_at TEXT, watched REAL, shares INTEGER,
-  followers INTEGER, checked_at TEXT, thumbnail TEXT DEFAULT '',
-  schedule_start TEXT DEFAULT '', schedule_end TEXT DEFAULT '', scheduled_at TEXT DEFAULT '',
-  schedule_visibility TEXT DEFAULT '', schedule_attempt INTEGER DEFAULT 0,
-  schedule_next_at TEXT DEFAULT '', schedule_error TEXT DEFAULT '');
+  followers INTEGER, checked_at TEXT, thumbnail TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, ts TEXT, agent TEXT, level TEXT, message TEXT);
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS things (id TEXT PRIMARY KEY, spec TEXT, used_at TEXT);
@@ -29,9 +26,6 @@ OLD_VIDEO_COLUMNS = ("drive_id", "drive_url", "in_sheet")
 NEW_VIDEO_COLUMNS = {
     "watched": "REAL", "shares": "INTEGER", "followers": "INTEGER", "checked_at": "TEXT", "thumbnail": "TEXT DEFAULT ''",
     "instagram_id": "TEXT DEFAULT ''", "instagram_url": "TEXT DEFAULT ''", "instagram_container_id": "TEXT DEFAULT ''",
-    "schedule_start": "TEXT DEFAULT ''", "schedule_end": "TEXT DEFAULT ''", "scheduled_at": "TEXT DEFAULT ''",
-    "schedule_visibility": "TEXT DEFAULT ''", "schedule_attempt": "INTEGER DEFAULT 0",
-    "schedule_next_at": "TEXT DEFAULT ''", "schedule_error": "TEXT DEFAULT ''",
 }
 
 # The first version allowed one run a day. The button adds more, so only the daily run stays unique.
@@ -54,6 +48,18 @@ UPDATE prompts SET agent_id = 'story ' || agent_id;
 UPDATE videos SET status = 'Not finished' WHERE status IN ('Rendering', 'Rendered') AND youtube_id = '';
 UPDATE runs SET state = '{}', attempt = 0, status = 'retrying', next_attempt_at = NULL WHERE status IN ('running', 'retrying', 'waiting');
 PRAGMA user_version = 1;
+COMMIT;
+"""
+
+
+# Keep rendered files and save the output of previously scheduled runs locally.
+REMOVE_SCHEDULED_POSTS = """
+BEGIN;
+UPDATE runs
+SET state = json_set(json_remove(state, '$.schedule', '$.schedule_missed'), '$.keep_local', json('true'))
+WHERE json_type(state, '$.schedule') = 'object';
+UPDATE videos SET status = 'Rendered' WHERE status = 'Scheduled';
+PRAGMA user_version = 2;
 COMMIT;
 """
 
@@ -86,8 +92,11 @@ class DB:
             self.run(f"ALTER TABLE videos DROP COLUMN {name}")
         for name in NEW_VIDEO_COLUMNS.keys() - videos:
             self.run(f"ALTER TABLE videos ADD COLUMN {name} {NEW_VIDEO_COLUMNS[name]}")
-        if not self.one("PRAGMA user_version")["user_version"]:
+        version = self.one("PRAGMA user_version")["user_version"]
+        if version < 1:
             self._con.executescript(STORIES_TO_REELS)
+        if version < 2:
+            self._con.executescript(REMOVE_SCHEDULED_POSTS)
 
     def all(self, sql: str, *args: Any) -> list[dict]:
         with self._lock:

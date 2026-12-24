@@ -46,12 +46,12 @@ def run_view(row: dict, db: DB, settings: Settings) -> dict:
     percent, minutes = pace.estimate(state.get("clock", {}), db.get("pace", {}), filming.get("share", 0))
     working = [crew[m]["detail"] for m in pace.STEP_OF if crew.get(m, {}).get("status") == "working"]
     script = state.get("script") or {}
-    video = db.one("SELECT status, scheduled_at FROM videos WHERE run_id = ?", row["id"])
     return {
         **{k: row[k] for k in ("id", "status", "started_at", "finished_at")},
         "goes_on_at": row["next_attempt_at"],
-        "scheduled_at": video["scheduled_at"] if video and video["status"] == "Scheduled" else None,
-        "schedule_missed": bool(video and video["status"] == "Rendered" and state.get("schedule_missed")),
+        "saved_locally": bool(state.get("keep_local") and db.one(
+            "SELECT 1 FROM videos WHERE run_id = ? AND status = 'Rendered' AND youtube_id = ''", row["id"],
+        )),
         # Errors from the system itself mean nothing to the person who reads the page.
         "problem": "" if re.search(r"\[Errno|Traceback|\w(Error|Exception)\b", row["error"]) else row["error"],
         "ideas": [i["question"] for i in state.get("ideas", [])],
@@ -82,31 +82,6 @@ def video_view(row: dict) -> dict:
         # A reel that was uploaded by hand has no file here, only its picture on YouTube.
         "video": f"/api/media/{row['part_key']}.mp4" if here else "",
         "poster": f"/api/media/{row['part_key']}.jpg" if here else row["thumbnail"],
-        "can_schedule": here and not row["youtube_id"],
-        "manual": bool(spec.get("manual")),
-    }
-
-
-def scheduled_view(row: dict) -> dict:
-    spec = json.loads(row["spec"])
-    result = json.loads(row["result"] or "{}")
-    here = bool(result) and Path(result["video_path"]).is_file()
-    poster_here = bool(result) and bool(result.get("poster_path")) and Path(result["poster_path"]).is_file()
-    return {
-        "id": row["part_key"],
-        "title": spec["title"],
-        "description": spec.get("description", ""),
-        "hashtags": spec.get("hashtags", ""),
-        "made_at": row["created_at"],
-        "schedule_start": row.get("schedule_start", ""),
-        "schedule_end": row.get("schedule_end", ""),
-        "scheduled_at": row.get("scheduled_at", ""),
-        "visibility": row.get("schedule_visibility") or "public",
-        "error": "" if re.search(r"\[Errno|Traceback|\w(Error|Exception)\b", row.get("schedule_error") or "") else (row.get("schedule_error") or ""),
-        "attempts": row.get("schedule_attempt") or 0,
-        "video": f"/api/media/{row['part_key']}.mp4" if here else "",
-        "poster": f"/api/media/{row['part_key']}.jpg" if poster_here else "",
-        "manual": bool(spec.get("manual")),
     }
 
 
@@ -131,7 +106,6 @@ def state(db: DB, settings: Settings) -> dict:
         "missing": missing(settings),
         "next_reel": next_reel(settings.production_time, now, bool(made_today)), "usual_minutes": pace.estimate({}, db.get("pace", {}), 0)[1],
         "run": run_view(run, db, settings) if run else None,
-        "scheduled": [scheduled_view(r) for r in db.all("SELECT * FROM videos WHERE status = 'Scheduled' ORDER BY scheduled_at ASC, created_at ASC")],
         "reels": [video_view(r) for r in db.all(f"SELECT * FROM videos WHERE {finished} ORDER BY created_at DESC, part_key DESC LIMIT {NEWEST}")],
         "totals": db.one(f"SELECT COUNT(*) AS reels, COALESCE(SUM(views), 0) AS views FROM videos WHERE {finished}"),
     }

@@ -24,7 +24,7 @@ def visibility(db: DB, settings: Settings) -> str:
 
 
 def _is_reel(spec: dict) -> bool:
-    """The first weeks had stories in two parts, and scheduled uploads may be manual. Neither is an AI reel topic."""
+    """Exclude older two-part stories and manually uploaded videos from the scout's topics."""
     return not spec.get("dialogue") and not spec.get("manual")
 
 

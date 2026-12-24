@@ -1,7 +1,6 @@
 import asyncio
 import logging
 import re
-import uuid
 from contextlib import asynccontextmanager
 from typing import Literal
 
@@ -9,10 +8,10 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
-from . import library, prompts, scheduling, view
+from . import library, prompts, view
 from .config import get_settings
 from .crew import AGENTS
-from .db import DB, now_iso
+from .db import DB
 from .scheduler import CantStart, Scheduler
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -49,17 +48,6 @@ class VisibilityIn(BaseModel):
     visibility: Literal["private", "unlisted", "public"]
 
 
-class ScheduleIn(BaseModel):
-    start_time: str
-    end_time: str
-    date: str | None = None
-    visibility: Literal["private", "unlisted", "public"] = "public"
-
-
-class RunIn(BaseModel):
-    schedule: ScheduleIn | None = None
-
-
 def known(agent_id: str) -> str:
     if agent_id not in AGENTS:
         raise HTTPException(404, "No such agent")
@@ -77,122 +65,14 @@ def state():
 
 
 @app.post("/api/runs", status_code=202)
-async def make_now(body: RunIn | None = None):
+async def make_now(body: dict | None = None):
+    if body:
+        raise HTTPException(422, "Send an empty request to create a reel for immediate posting")
     try:
-        scheduler.make_now(body.schedule.model_dump() if body and body.schedule else None)
+        scheduler.make_now()
     except CantStart as e:
         raise HTTPException(422, str(e)) from e
     return {"started": True}
-
-
-@app.post("/api/scheduled/upload", status_code=201)
-async def upload_scheduled_video(
-    request: Request,
-    title: str,
-    start_time: str,
-    end_time: str,
-    date: str | None = None,
-    visibility: Literal["private", "unlisted", "public"] = "public",
-    description: str = "",
-    hashtags: str = "",
-):
-    """Save a user-uploaded MP4 in the app and schedule it to post inside the selected time window."""
-    try:
-        window = scheduling.resolve_window(start_time, end_time, date, visibility, settings.tz)
-        part_key = f"SCHED-{uuid.uuid4().hex[:12]}"
-        spec = scheduling.build_manual_spec(part_key, title, description, hashtags)
-    except ValueError as e:
-        raise HTTPException(422, str(e)) from e
-
-    folder = scheduling.folder_for(settings, part_key)
-    folder.mkdir(parents=True, exist_ok=True)
-    video_path = folder / "video.mp4"
-    poster_path = folder / "poster.jpg"
-    size = 0
-    try:
-        with video_path.open("wb") as out:
-            async for chunk in request.stream():
-                if not chunk:
-                    continue
-                size += len(chunk)
-                if size > scheduling.MAX_UPLOAD_BYTES:
-                    raise HTTPException(422, "Video file is larger than 512 MB")
-                out.write(chunk)
-        if size == 0:
-            raise HTTPException(422, "Choose a video file to upload")
-        duration = await asyncio.to_thread(scheduling.inspect_and_poster, video_path, poster_path, settings.ffmpeg_timeout_seconds)
-    except HTTPException:
-        scheduling.cleanup_files(settings, {"part_key": part_key})
-        raise
-    except ValueError as e:
-        scheduling.cleanup_files(settings, {"part_key": part_key})
-        raise HTTPException(422, str(e)) from e
-    except Exception:
-        scheduling.cleanup_files(settings, {"part_key": part_key})
-        raise
-
-    db.run(
-        "INSERT INTO videos (part_key, run_id, spec, status, result, created_at, schedule_start, schedule_end, scheduled_at, schedule_visibility) "
-        "VALUES (?, NULL, ?, 'Scheduled', ?, ?, ?, ?, ?, ?)",
-        part_key,
-        spec.model_dump_json(),
-        scheduling.rendered_record(video_path, poster_path, duration),
-        now_iso(),
-        window["start"],
-        window["end"],
-        window["scheduled_at"],
-        window["visibility"],
-    )
-    db.event("uploader", f"Scheduled uploaded video “{spec.title}” for {window['scheduled_at']}")
-    scheduler.wake.set()
-    row = db.one("SELECT * FROM videos WHERE part_key = ?", part_key)
-    return view.scheduled_view(row)
-
-
-@app.put("/api/videos/{part_key}/schedule")
-async def schedule_video(part_key: str, body: ScheduleIn):
-    try:
-        window = scheduling.resolve_window(body.start_time, body.end_time, body.date, body.visibility, settings.tz)
-        scheduler.schedule_video(part_key, window)
-    except KeyError as e:
-        raise HTTPException(404, "Not found") from e
-    except ValueError as e:
-        raise HTTPException(422, str(e)) from e
-    return view.scheduled_view(db.one("SELECT * FROM videos WHERE part_key = ?", part_key))
-
-
-@app.post("/api/videos/{part_key}/post", status_code=202)
-async def post_video_now(part_key: str):
-    try:
-        scheduler.post_now(part_key)
-    except KeyError as e:
-        raise HTTPException(404, "Not found") from e
-    except (CantStart, ValueError) as e:
-        raise HTTPException(422, str(e)) from e
-    return {"posting": True}
-
-
-@app.delete("/api/videos/{part_key}/schedule")
-def unschedule_video(part_key: str):
-    try:
-        scheduler.unschedule_video(part_key)
-    except KeyError as e:
-        raise HTTPException(404, "Not found") from e
-    except ValueError as e:
-        raise HTTPException(422, str(e)) from e
-    return {"unscheduled": True}
-
-
-@app.delete("/api/videos/{part_key}")
-def delete_unposted_video(part_key: str):
-    row = db.one("SELECT * FROM videos WHERE part_key = ?", part_key)
-    if not row:
-        raise HTTPException(404, "Not found")
-    if row["youtube_id"]:
-        raise HTTPException(422, "Videos already on YouTube cannot be deleted here")
-    scheduling.cleanup_files(settings, row)
-    db.run("DELETE FROM videos WHERE part_key = ?", part_key)
-    return {"deleted": True}
 
 
 @app.put("/api/visibility")

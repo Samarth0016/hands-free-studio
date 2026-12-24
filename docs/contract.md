@@ -19,7 +19,7 @@ GET /api/state, everything the page shows
  "missing": [{"label": "YouTube sign-in", "hint": str}],     // what has to be set up first
  "next_reel": iso, "usual_minutes": int,
  "run": null | {"id": int, "status": "running|retrying|waiting|done|failed", "started_at": iso, "finished_at": iso|null, "goes_on_at": iso|null,
-         "problem": str, "ideas": [question], "question": str, "doing": str, "percent": int, "minutes_left": int,
+         "saved_locally": bool, "problem": str, "ideas": [question], "question": str, "doing": str, "percent": int, "minutes_left": int,
          "scenes": [{"text": str, "picture": url|"", "filmed": 0..1}]},     // the one that runs, or the last one
  "reels": [{"id", "title", "made_at": iso, "youtube_id", "instagram_id", "instagram_url", "visibility": "private|unlisted|public|", "views": int, "likes": int, "watched": percent|null,
             "video": url|"", "poster": url|""}],              // newest first, max 60. Uploaded by hand: no video, and the poster is on YouTube

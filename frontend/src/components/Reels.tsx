@@ -1,20 +1,17 @@
 import { useState } from 'react'
-import { postVideoNow, RejectedError, scheduleVideo } from '../api'
 import { capitalise, plural, tally, type Clock } from '../format'
-import type { AppState, Reel, ScheduleInput } from '../types'
+import type { AppState, Reel } from '../types'
 import { Icon } from './Icon'
 import { Question } from './Question'
-import { ScheduleFields } from './ScheduleFields'
 import './Reels.css'
 
 interface Props {
   state: AppState
   clock: Clock
-  refresh: () => void
 }
 
 /** Every reel on the channel, newest first, with how it is doing. */
-export function Reels({ state: { reels, totals, demo }, clock, refresh }: Props) {
+export function Reels({ state: { reels, totals, demo }, clock }: Props) {
   const [playing, setPlaying] = useState('')
   const most = Math.max(...reels.map((reel) => reel.views))
   return (
@@ -34,7 +31,6 @@ export function Reels({ state: { reels, totals, demo }, clock, refresh }: Props)
               best={reels.length > 2 && reel.views === most && most > 0}
               playing={playing === reel.id}
               onPlay={() => setPlaying(reel.id)}
-              refresh={refresh}
             />
           ))}
         </ul>
@@ -52,53 +48,14 @@ interface CardProps {
   best: boolean
   playing: boolean
   onPlay: () => void
-  refresh: () => void
 }
 
-function Card({ reel, clock, demo, best, playing, onPlay, refresh }: CardProps) {
-  const [scheduling, setScheduling] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [draft, setDraft] = useState<ScheduleInput>({
-    date: clock.todayDate(),
-    start_time: '11:00',
-    end_time: '11:30',
-    visibility: 'public',
-  })
+function Card({ reel, clock, demo, best, playing, onPlay }: CardProps) {
   const link = { href: `https://www.youtube.com/shorts/${reel.youtube_id}`, target: '_blank', rel: 'noreferrer' }
   const title = <Question text={reel.title} />
   const poster = reel.poster && <img src={reel.poster} alt="" loading="lazy" />
   const tag = tagOf(reel, best, demo)
   const more = [reel.likes > 0 && plural(reel.likes, 'like'), reel.watched !== null && `${Math.round(reel.watched)}% watched`].filter(Boolean)
-
-  async function submitSchedule(event: React.FormEvent) {
-    event.preventDefault()
-    setBusy(true)
-    setError('')
-    try {
-      await scheduleVideo(reel.id, draft)
-      setScheduling(false)
-      refresh()
-    } catch (err) {
-      setError(err instanceof RejectedError ? err.message : 'Could not schedule this reel.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function handlePostNow() {
-    setBusy(true)
-    setError('')
-    try {
-      await postVideoNow(reel.id)
-      refresh()
-    } catch (err) {
-      setError(err instanceof RejectedError ? err.message : 'Could not start upload.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
     <li className="reel">
       <div className="poster">
@@ -127,31 +84,6 @@ function Card({ reel, clock, demo, best, playing, onPlay, refresh }: CardProps) 
             View on Instagram
           </a>
         </>
-      )}
-      {reel.can_schedule && (
-        <div className="reel-sched">
-          {scheduling ? (
-            <form className="reel-sched-form" onSubmit={submitSchedule}>
-              <ScheduleFields value={draft} onChange={setDraft} minDate={clock.todayDate()} idPrefix={`reel-${reel.id}`} />
-              {error && <p className="sched-error" role="alert">{error}</p>}
-              <div className="sched-actions">
-                <button type="submit" className="sched-primary" disabled={busy}>Save</button>
-                <button type="button" className="sched-secondary" onClick={() => setScheduling(false)} disabled={busy}>Cancel</button>
-              </div>
-            </form>
-          ) : (
-            <div className="reel-sched-links">
-              <button type="button" className="link reel-publish" onClick={() => setScheduling(true)} disabled={busy}>
-                Schedule post
-              </button>
-              {' · '}
-              <button type="button" className="link reel-publish" onClick={handlePostNow} disabled={busy}>
-                Post now
-              </button>
-              {error && <p className="sched-error" role="alert">{error}</p>}
-            </div>
-          )}
-        </div>
       )}
     </li>
   )

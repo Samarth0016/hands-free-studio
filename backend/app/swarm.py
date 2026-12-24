@@ -557,40 +557,13 @@ class Production:
         self.done("editor", f"Finished a {duration:.0f} second reel")
 
     async def upload(self) -> None:
-        schedule = self.state.get("schedule")
-        spec = self.spec()
-        if schedule:
-            scheduled_at = datetime.fromisoformat(schedule["scheduled_at"])
-            now = datetime.now(self.settings.tz)
-            end = datetime.fromisoformat(schedule["end"])
-            if now > end and not self.db.one("SELECT youtube_id FROM videos WHERE part_key = ?", spec.part_key)["youtube_id"]:
-                self.work("uploader", "Saving reel locally")
-                self.db.update("videos", "part_key", spec.part_key, status="Rendered", schedule_visibility=schedule["visibility"])
-                self.keep(schedule_missed=True)
-                self.done("uploader", "Posting window passed. The finished reel is ready to reschedule.")
-                return
-            if scheduled_at > now:
-                self.work("uploader", "Scheduling post")
-                self.db.update(
-                    "videos", "part_key", spec.part_key,
-                    status="Scheduled",
-                    schedule_start=schedule["start"],
-                    schedule_end=schedule["end"],
-                    scheduled_at=schedule["scheduled_at"],
-                    schedule_visibility=schedule["visibility"],
-                    schedule_attempt=0,
-                    schedule_next_at="",
-                    schedule_error="",
-                )
-                start_label = datetime.fromisoformat(schedule["start"]).strftime("%I:%M %p").lstrip("0")
-                end_label = datetime.fromisoformat(schedule["end"]).strftime("%I:%M %p").lstrip("0")
-                at_label = scheduled_at.strftime("%I:%M %p").lstrip("0")
-                self.done("uploader", f"Scheduled for {at_label} ({start_label}–{end_label})")
-                return
-            visibility = schedule["visibility"]
-        else:
-            visibility = library.visibility(self.db, self.settings)
+        if self.state.get("keep_local"):
+            self.work("uploader", "Saving reel locally")
+            self.done("uploader", "The finished reel is available in Your reels")
+            return
 
+        visibility = library.visibility(self.db, self.settings)
+        spec = self.spec()
         self.work("uploader", "Uploading to YouTube")
         await asyncio.to_thread(self.youtube.upload, self.db, spec, visibility)
         if self.settings.demo:

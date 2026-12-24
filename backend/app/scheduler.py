@@ -6,7 +6,7 @@ import logging
 from datetime import datetime, time, timedelta
 from pathlib import Path
 
-from . import collection, library, pace, prompts, scheduling, view
+from . import collection, library, pace, prompts, view
 from .agents import Agents
 from .config import Settings
 from .crew import AGENTS, WORKERS
@@ -14,7 +14,7 @@ from .db import DB, now_iso
 from .errors import pause
 from .instagram import Instagram
 from .media import piper_voice
-from .schemas import Lessons, Reel
+from .schemas import Lessons
 from .swarm import Production
 from .youtube import YouTube
 
@@ -89,116 +89,25 @@ class Scheduler:
             except Exception as e:
                 log.warning("The starter set of 3D models could not be fetched: %s", e)
 
-    def make_now(self, schedule: dict | None = None) -> None:
+    def make_now(self) -> None:
         """The button: a new reel from question to YouTube, or another go at one that is paused."""
         if missing := view.missing(self.settings):
             raise CantStart(f"Set up {', '.join(m['label'] for m in missing)} first")
-        resolved = None
-        if schedule:
-            try:
-                resolved = scheduling.resolve_window(
-                    schedule["start_time"],
-                    schedule["end_time"],
-                    schedule.get("date"),
-                    schedule.get("visibility"),
-                    self.settings.tz,
-                )
-            except ValueError as e:
-                raise CantStart(str(e)) from e
-        open_runs = self.db.all("SELECT id, status, state FROM runs WHERE status IN ('running', 'retrying', 'waiting')")
+        open_runs = self.db.all("SELECT status FROM runs WHERE status IN ('running', 'retrying', 'waiting')")
         if any(r["status"] == "running" for r in open_runs):
             raise CantStart("A reel is already being made")
         if open_runs:
-            if resolved:
-                for run in open_runs:
-                    state = {**json.loads(run["state"]), "schedule": resolved}
-                    self.db.update("runs", "id", run["id"], state=json.dumps(state, ensure_ascii=False))
             self.db.run("UPDATE runs SET next_attempt_at = NULL WHERE status IN ('retrying', 'waiting')")
         else:
-            self.new_run("button", schedule=resolved)
+            self.new_run("button")
         self.wake.set()
 
-    def new_run(self, kind: str, schedule: dict | None = None) -> None:
+    def new_run(self, kind: str) -> None:
         today = datetime.now(self.settings.tz).date().isoformat()
-        state = json.dumps({"schedule": schedule}, ensure_ascii=False) if schedule else "{}"
-        self.db.run("INSERT INTO runs (date, status, started_at, kind, state) VALUES (?, 'running', ?, ?, ?)", today, now_iso(), kind, state)
+        self.db.run("INSERT INTO runs (date, status, started_at, kind) VALUES (?, 'running', ?, ?)", today, now_iso(), kind)
         for member in [*AGENTS, *WORKERS]:
             if member != "analyst":
                 self.db.crew(member, "idle")
-
-    def schedule_video(self, part_key: str, window: dict[str, str]) -> None:
-        """Schedule (or reschedule) an existing local video to post in a time window."""
-        row = self.db.one("SELECT * FROM videos WHERE part_key = ?", part_key)
-        if not row:
-            raise KeyError("Video not found")
-        if row["youtube_id"]:
-            raise ValueError("This video is already on YouTube")
-        result = json.loads(row["result"] or "{}")
-        video_path = result.get("video_path")
-        if not video_path or not Path(video_path).is_file():
-            raise ValueError("The video file is missing")
-        self.db.update(
-            "videos", "part_key", part_key,
-            status="Scheduled",
-            schedule_start=window["start"],
-            schedule_end=window["end"],
-            scheduled_at=window["scheduled_at"],
-            schedule_visibility=window["visibility"],
-            schedule_attempt=0,
-            schedule_next_at="",
-            schedule_error="",
-        )
-        title = json.loads(row["spec"]).get("title", part_key)
-        self.db.event("uploader", f"Scheduled “{title}” for {window['scheduled_at']}")
-        if reached(window["scheduled_at"]):
-            self.wake.set()
-
-    def post_now(self, part_key: str) -> None:
-        """Trigger immediate upload for a scheduled or local rendered video."""
-        if missing := view.missing(self.settings):
-            raise CantStart(f"Set up {', '.join(m['label'] for m in missing)} first")
-        row = self.db.one("SELECT * FROM videos WHERE part_key = ?", part_key)
-        if not row:
-            raise KeyError("Video not found")
-        if row["youtube_id"]:
-            raise ValueError("This video is already on YouTube")
-        result = json.loads(row["result"] or "{}")
-        video_path = result.get("video_path")
-        if not video_path or not Path(video_path).is_file():
-            raise ValueError("The video file is missing")
-        now = datetime.now(self.settings.tz).isoformat(timespec="seconds")
-        visibility = row.get("schedule_visibility") or library.visibility(self.db, self.settings)
-        self.db.update(
-            "videos", "part_key", part_key,
-            status="Scheduled",
-            schedule_start=row.get("schedule_start") or now,
-            schedule_end=row.get("schedule_end") or now,
-            scheduled_at=now,
-            schedule_visibility=visibility,
-            schedule_attempt=0,
-            schedule_next_at="",
-            schedule_error="",
-        )
-        self.wake.set()
-
-    def unschedule_video(self, part_key: str) -> None:
-        """Cancel a scheduled post and keep the rendered video locally."""
-        row = self.db.one("SELECT * FROM videos WHERE part_key = ?", part_key)
-        if not row:
-            raise KeyError("Video not found")
-        if row["status"] != "Scheduled":
-            raise ValueError("This video is not scheduled")
-        self.db.update(
-            "videos", "part_key", part_key,
-            status="Rendered",
-            schedule_start="",
-            schedule_end="",
-            scheduled_at="",
-            schedule_visibility="",
-            schedule_attempt=0,
-            schedule_next_at="",
-            schedule_error="",
-        )
 
     def after_restart(self) -> None:
         crew = self.db.get("crew", {})
@@ -212,75 +121,13 @@ class Scheduler:
         today = now.date().isoformat()
         for run in self.db.all("SELECT * FROM runs WHERE status IN ('running', 'retrying', 'waiting') ORDER BY id"):
             state = json.loads(run["state"])
-            if run["date"] < today and "script" not in state and not state.get("schedule"):
+            if run["date"] < today and "script" not in state and not state.get("keep_local"):
                 self.close(run, "A new day started before this run had a script")
             else:
                 await self.attempt(run)
-        await self.publish_scheduled(now)
         if self.production_due(now):
             self.new_run("daily")
             await self.attempt(self.db.one("SELECT * FROM runs WHERE kind = 'daily' AND date = ?", today))
-
-    async def publish_scheduled(self, now: datetime) -> None:
-        """Upload any app-scheduled video whose scheduled time has arrived."""
-        rows = self.db.all("SELECT * FROM videos WHERE status = 'Scheduled' ORDER BY scheduled_at, created_at")
-        for row in rows:
-            if (row.get("schedule_attempt") or 0) >= self.settings.max_attempts:
-                continue
-            if not row.get("scheduled_at") or datetime.fromisoformat(row["scheduled_at"]) > now:
-                continue
-            if not reached(row.get("schedule_next_at") or None):
-                continue
-            spec = Reel(**json.loads(row["spec"]))
-            if self.settings.demo:
-                self.db.update(
-                    "videos", "part_key", row["part_key"],
-                    status="Demo, not uploaded",
-                    schedule_next_at="",
-                    schedule_error="",
-                )
-                self.db.event("uploader", f"Demo scheduled post “{spec.title}” reached its time")
-                continue
-            if missing := view.missing(self.settings):
-                reason = f"Set up {', '.join(m['label'] for m in missing)} first"
-                self.db.update("videos", "part_key", row["part_key"], schedule_error=reason, schedule_next_at=later(10))
-                continue
-            visibility = row.get("schedule_visibility") or library.visibility(self.db, self.settings)
-            try:
-                await asyncio.to_thread(self.youtube.upload, self.db, spec, visibility)
-                if self.instagram.enabled and (visibility == "public" or self.settings.instagram_upload_when_private):
-                    await asyncio.to_thread(self.instagram.upload, self.db, spec)
-            except Exception as e:
-                if waiting := pause(e):
-                    reason, minutes = waiting
-                    self.db.update(
-                        "videos", "part_key", row["part_key"],
-                        status="Scheduled",
-                        schedule_error=reason[:500],
-                        schedule_next_at=later(minutes),
-                    )
-                    self.db.event("uploader", f"Scheduled post paused: {reason}", "warn")
-                else:
-                    log.exception("Scheduled post %s failed", row["part_key"])
-                    attempt = (row.get("schedule_attempt") or 0) + 1
-                    next_at = "" if attempt >= self.settings.max_attempts else later(RETRY_MINUTES[min(attempt, len(RETRY_MINUTES)) - 1])
-                    self.db.update(
-                        "videos", "part_key", row["part_key"],
-                        status="Scheduled",
-                        schedule_attempt=attempt,
-                        schedule_error=str(e)[:500],
-                        schedule_next_at=next_at,
-                    )
-                    self.db.event("uploader", f"Scheduled post “{spec.title}” failed: {e}", "error")
-            else:
-                self.db.update(
-                    "videos", "part_key", row["part_key"],
-                    status=f"Uploaded ({visibility.title()})",
-                    schedule_next_at="",
-                    schedule_error="",
-                    schedule_attempt=0,
-                )
-                self.db.event("uploader", f"Posted scheduled video “{spec.title}” ({visibility})")
 
     # --- production ---
 

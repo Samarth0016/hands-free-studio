@@ -402,6 +402,24 @@ def test_a_lost_internet_connection_uses_no_attempt(studio, connection_error):
     assert (run["status"], run["attempt"]) == ("done", 1)
 
 
+def test_broken_upload_connection_gets_a_short_retry_without_using_an_attempt(studio, monkeypatch):
+    insert = studio.youtube._insert
+
+    def uploaded_without_response(*args):
+        insert(*args)
+        raise BrokenPipeError("socket closed before the upload was acknowledged")
+
+    monkeypatch.setattr(studio.youtube, "_insert", uploaded_without_response)
+    waiting = tick(studio)
+    retry_in = datetime.fromisoformat(waiting["next_attempt_at"]) - datetime.now().astimezone()
+    assert waiting["status"] == "waiting" and waiting["attempt"] == 1
+    assert timedelta(seconds=50) < retry_in <= timedelta(minutes=1)
+    skip_wait(studio)
+    done = tick(studio)
+    assert done["status"] == "done" and done["attempt"] == 1
+    assert len(studio.youtube.channel) == 1
+
+
 def test_upload_that_was_cut_off_is_not_sent_twice(studio):
     studio.youtube.fail_insert = ConnectionError("lost")
     assert tick(studio)["status"] == "retrying"

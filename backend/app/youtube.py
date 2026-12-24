@@ -2,6 +2,7 @@
 import json
 import logging
 import threading
+import time
 from datetime import UTC, date, datetime, timedelta
 
 from google.auth.exceptions import RefreshError
@@ -13,7 +14,7 @@ from googleapiclient.http import MediaFileUpload
 
 from .config import Settings
 from .db import DB, now_iso
-from .errors import QuotaError, SetupError
+from .errors import DROPPED_CONNECTION, QuotaError, SetupError
 from .schemas import Reel
 
 log = logging.getLogger(__name__)
@@ -210,8 +211,18 @@ class YouTube:
             },
             media_body=MediaFileUpload(video, mimetype="video/mp4", resumable=True, chunksize=8 * 1024 * 1024))
         response = None
+        failures = 0
         while response is None:
-            _, response = request.next_chunk(num_retries=5)
+            try:
+                _, response = request.next_chunk(num_retries=5)
+            except DROPPED_CONNECTION:
+                failures += 1
+                if failures > 2:
+                    raise
+                log.warning("YouTube upload connection dropped. Resuming the same upload.")
+                time.sleep(2 * failures)
+            else:
+                failures = 0
         return response["id"]
 
     @staticmethod

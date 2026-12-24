@@ -93,3 +93,30 @@ def test_due_publication_refresh_keeps_a_video_until_youtube_makes_it_public(stu
     status["privacyStatus"] = "public"
     studio.youtube.refresh_due_publications(studio.db)
     assert studio.db.one("SELECT status, youtube_publish_at FROM videos") == {"status": "Uploaded (Public)", "youtube_publish_at": ""}
+
+
+def test_upload_resumes_the_existing_request_after_a_broken_pipe(studio, tmp_path, monkeypatch):  # noqa: F811
+    from app import youtube
+    from tests.test_instagram import make_reel
+
+    source = tmp_path / "reel.mp4"
+    source.write_bytes(b"video data")
+    waits = []
+    monkeypatch.setattr(youtube.time, "sleep", waits.append)
+    chunks = iter([BrokenPipeError("socket closed"), ConnectionResetError("socket reset"), (None, {"id": "yt1"})])
+    uploads = []
+
+    def next_chunk(**_):
+        result = next(chunks)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    def insert(**_):
+        uploads.append(1)
+        return SimpleNamespace(next_chunk=next_chunk)
+
+    service = SimpleNamespace(videos=lambda: SimpleNamespace(insert=insert))
+    assert studio.youtube._insert(service, make_reel(), str(source), "private") == "yt1"
+    assert uploads == [1]
+    assert waits == [2, 4]

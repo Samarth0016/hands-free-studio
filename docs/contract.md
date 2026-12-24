@@ -21,13 +21,15 @@ GET /api/state, everything the page shows
  "run": null | {"id": int, "status": "running|retrying|waiting|done|failed", "started_at": iso, "finished_at": iso|null, "goes_on_at": iso|null,
          "saved_locally": bool, "problem": str, "ideas": [question], "question": str, "doing": str, "percent": int, "minutes_left": int,
          "scenes": [{"text": str, "picture": url|"", "filmed": 0..1}]},     // the one that runs, or the last one
- "reels": [{"id", "title", "made_at": iso, "youtube_id", "instagram_id", "instagram_url", "visibility": "private|unlisted|public|", "views": int, "likes": int, "watched": percent|null,
+ "reels": [{"id", "title", "made_at": iso, "youtube_id", "instagram_id", "instagram_url", "visibility": "private|unlisted|public|", "youtube_publish_at": iso|"", "views": int, "likes": int, "watched": percent|null,
             "video": url|"", "poster": url|""}],              // newest first, max 60. Uploaded by hand: no video, and the poster is on YouTube
  "totals": {"reels": int, "views": int}
 }
 POST /api/runs -> 202. Starts an extra run (runs.kind = "button"), or carries on with a paused or retrying one.
      422 {"detail": str} when a run is already going or something is missing
 PUT /api/visibility {"visibility": "private|unlisted|public"} -> the same. Counts for every upload from now on
+PUT /api/videos/{part_key}/youtube-schedule {"publish_at": local datetime in TIMEZONE} -> {"publish_at": confirmed ISO timestamp from YouTube}
+     422 when the video is ineligible or the time is too close. Requires YouTube metadata permission.
 POST /api/numbers -> 202. The page is being looked at: read the views and the visibility from YouTube again, at most once a minute
 GET /api/runs/{id}/scenes/{beat}.jpg, the latest test picture of a scene, while the reel is made
 GET /api/prompts -> [{"agent_id","name","role","prompt","default_prompt","is_default":bool,"version":int,"updated_at":iso|null,"history":[{"version","prompt","created_at"}]}]  // history newest first

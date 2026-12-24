@@ -36,6 +36,9 @@ const put = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 })
 
+export const scheduleOnYouTube = (reelId: string, publishAt: string) =>
+  request<{ publish_at: string }>(`/api/videos/${encodeURIComponent(reelId)}/youtube-schedule`, put({ publish_at: publishAt }))
+
 export const saveVisibility = (visibility: Visibility) => request<unknown>('/api/visibility', put({ visibility }))
 
 export const fetchPrompts = () => request<PromptItem[]>('/api/prompts')

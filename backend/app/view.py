@@ -78,6 +78,7 @@ def video_view(row: dict) -> dict:
         "id": row["part_key"], "title": spec["title"], "made_at": row["created_at"],
         "youtube_id": row["youtube_id"], "instagram_id": row.get("instagram_id", ""), "instagram_url": row.get("instagram_url", ""),
         "visibility": seen_by[1].lower() if seen_by else "",
+        "youtube_publish_at": row["youtube_publish_at"] if seen_by and seen_by[1] == "Private" else "",
         **{k: row[k] for k in ("views", "likes", "watched")},
         # A reel that was uploaded by hand has no file here, only its picture on YouTube.
         "video": f"/api/media/{row['part_key']}.mp4" if here else "",

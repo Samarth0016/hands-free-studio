@@ -28,7 +28,7 @@ export default function App() {
         <Hero state={state} moment={moment} refresh={refresh} />
         {/* A paused reel keeps its scenes on the page. */}
         {!offline && state?.run && !state.run.finished_at && <Making run={state.run} />}
-        {state && clock && <Reels state={state} clock={clock} />}
+        {state && clock && <Reels state={state} clock={clock} refresh={refresh} />}
       </main>
       {clock && <Prompts open={promptsOpen} onClose={() => setPromptsOpen(false)} offline={offline} clock={clock} />}
     </>

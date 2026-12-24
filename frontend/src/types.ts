@@ -31,6 +31,7 @@ export interface Reel {
   title: string
   made_at: string
   youtube_id: string
+  youtube_publish_at?: string
   instagram_id?: string
   instagram_url?: string
   /** '' when it is not on YouTube. */

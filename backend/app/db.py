@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS videos (
   youtube_id TEXT DEFAULT '', youtube_tried INTEGER DEFAULT 0, instagram_id TEXT DEFAULT '',
   instagram_url TEXT DEFAULT '', instagram_container_id TEXT DEFAULT '', views INTEGER DEFAULT 0,
   likes INTEGER DEFAULT 0, comments INTEGER DEFAULT 0, created_at TEXT, watched REAL, shares INTEGER,
-  followers INTEGER, checked_at TEXT, thumbnail TEXT DEFAULT '');
+  followers INTEGER, checked_at TEXT, thumbnail TEXT DEFAULT '', youtube_publish_at TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, ts TEXT, agent TEXT, level TEXT, message TEXT);
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS things (id TEXT PRIMARY KEY, spec TEXT, used_at TEXT);
@@ -26,6 +26,7 @@ OLD_VIDEO_COLUMNS = ("drive_id", "drive_url", "in_sheet")
 NEW_VIDEO_COLUMNS = {
     "watched": "REAL", "shares": "INTEGER", "followers": "INTEGER", "checked_at": "TEXT", "thumbnail": "TEXT DEFAULT ''",
     "instagram_id": "TEXT DEFAULT ''", "instagram_url": "TEXT DEFAULT ''", "instagram_container_id": "TEXT DEFAULT ''",
+    "youtube_publish_at": "TEXT DEFAULT ''",
 }
 
 # The first version allowed one run a day. The button adds more, so only the daily run stays unique.

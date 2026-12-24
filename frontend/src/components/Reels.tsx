@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
+import { RejectedError, scheduleOnYouTube } from '../api'
 import { capitalise, plural, tally, type Clock } from '../format'
 import type { AppState, Reel } from '../types'
 import { Icon } from './Icon'
@@ -8,10 +9,11 @@ import './Reels.css'
 interface Props {
   state: AppState
   clock: Clock
+  refresh: () => void
 }
 
 /** Every reel on the channel, newest first, with how it is doing. */
-export function Reels({ state: { reels, totals, demo }, clock }: Props) {
+export function Reels({ state: { reels, totals, demo, timezone }, clock, refresh }: Props) {
   const [playing, setPlaying] = useState('')
   const most = Math.max(...reels.map((reel) => reel.views))
   return (
@@ -28,6 +30,8 @@ export function Reels({ state: { reels, totals, demo }, clock }: Props) {
               reel={reel}
               clock={clock}
               demo={demo}
+              timezone={timezone}
+              refresh={refresh}
               best={reels.length > 2 && reel.views === most && most > 0}
               playing={playing === reel.id}
               onPlay={() => setPlaying(reel.id)}
@@ -48,9 +52,11 @@ interface CardProps {
   best: boolean
   playing: boolean
   onPlay: () => void
+  timezone: string
+  refresh: () => void
 }
 
-function Card({ reel, clock, demo, best, playing, onPlay }: CardProps) {
+function Card({ reel, clock, demo, best, playing, onPlay, timezone, refresh }: CardProps) {
   const link = { href: `https://www.youtube.com/shorts/${reel.youtube_id}`, target: '_blank', rel: 'noreferrer' }
   const title = <Question text={reel.title} />
   const poster = reel.poster && <img src={reel.poster} alt="" loading="lazy" />
@@ -74,7 +80,7 @@ function Card({ reel, clock, demo, best, playing, onPlay }: CardProps) {
       {more.length > 0 && <p className="reel-more">{capitalise(clock.day(reel.made_at))}</p>}
       {reel.visibility === 'private' && (
         <a className="reel-publish" href={`https://studio.youtube.com/video/${reel.youtube_id}/edit`} target="_blank" rel="noreferrer">
-          Make it public
+          {reel.youtube_publish_at ? 'Open in YouTube Studio' : 'Make it public'}
         </a>
       )}
       {reel.instagram_url && (
@@ -85,11 +91,68 @@ function Card({ reel, clock, demo, best, playing, onPlay }: CardProps) {
           </a>
         </>
       )}
+      {!demo && reel.youtube_id && reel.visibility === 'private' &&
+        <YouTubeSchedule reel={reel} clock={clock} timezone={timezone} refresh={refresh} />}
     </li>
   )
 }
 
+function YouTubeSchedule({ reel, clock, timezone, refresh }: Pick<CardProps, 'reel' | 'clock' | 'timezone' | 'refresh'>) {
+  const [editing, setEditing] = useState(false)
+  const [dateTime, setDateTime] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  const publishAt = reel.youtube_publish_at
+
+  function edit() {
+    const time = publishAt ? new Date(publishAt) : null
+    const date = time && new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(time)
+    const hour = time && new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: '2-digit', minute: '2-digit' }).format(time)
+    setDateTime(date && hour ? `${date}T${hour}` : '')
+    setProblem('')
+    setEditing(true)
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    setProblem('')
+    try {
+      await scheduleOnYouTube(reel.id, dateTime)
+      setEditing(false)
+      refresh()
+    } catch (error) {
+      setProblem(error instanceof RejectedError ? error.message : 'Could not confirm the publish time. Check YouTube Studio before trying again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="youtube-schedule">
+      {publishAt && <p>Publishes on YouTube {clock.when(publishAt)}</p>}
+      {editing ? (
+        <form onSubmit={save}>
+          <p>YouTube will make this video public at the selected time.</p>
+          <label>
+            Publish time ({timezone})
+            <input type="datetime-local" value={dateTime} onChange={(event) => setDateTime(event.target.value)} required disabled={busy} />
+          </label>
+          <div className="youtube-schedule-actions">
+            <button className="link" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save publish time'}</button>
+            <button className="link" type="button" onClick={() => setEditing(false)} disabled={busy}>Cancel</button>
+          </div>
+          {problem && <p role="alert">{problem}</p>}
+        </form>
+      ) : (
+        <button className="link" type="button" onClick={edit}>{publishAt ? 'Change publish time' : 'Schedule on YouTube'}</button>
+      )}
+    </div>
+  )
+}
+
 function tagOf(reel: Reel, best: boolean, demo: boolean): string {
+  if (reel.youtube_publish_at) return 'Scheduled'
   if (reel.visibility === 'private' || reel.visibility === 'unlisted') return capitalise(reel.visibility)
   if (!reel.youtube_id && !demo) return 'Not on YouTube'
   return best ? 'Most watched' : ''

@@ -2,17 +2,20 @@ import asyncio
 import logging
 import re
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, NaiveDatetime
 
 from . import library, prompts, view
 from .config import get_settings
 from .crew import AGENTS
 from .db import DB
+from .errors import QuotaError, SetupError
 from .scheduler import CantStart, Scheduler
+from .youtube import PUBLISH_NOTICE, PUBLISH_NOTICE_MESSAGE
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -48,6 +51,10 @@ class VisibilityIn(BaseModel):
     visibility: Literal["private", "unlisted", "public"]
 
 
+class PublishIn(BaseModel):
+    publish_at: NaiveDatetime
+
+
 def known(agent_id: str) -> str:
     if agent_id not in AGENTS:
         raise HTTPException(404, "No such agent")
@@ -80,6 +87,32 @@ def set_visibility(body: VisibilityIn):
     """Who can see the reels that are uploaded from now on."""
     db.set("visibility", body.visibility)
     return {"visibility": body.visibility}
+
+
+@app.put("/api/videos/{part_key}/youtube-schedule")
+def schedule_on_youtube(part_key: str, body: PublishIn):
+    row = db.one("SELECT youtube_id FROM videos WHERE part_key = ? AND status != 'Removed from YouTube'", part_key)
+    if not row:
+        raise HTTPException(404, "Not found")
+    if not row["youtube_id"]:
+        raise HTTPException(422, "Upload the reel to YouTube as private first")
+
+    local = body.publish_at
+    earlier = local.replace(tzinfo=settings.tz)
+    later = earlier.replace(fold=1)
+    if earlier.utcoffset() != later.utcoffset():
+        raise HTTPException(422, "Choose a time outside the daylight saving clock change")
+    publish_at = earlier.astimezone(UTC)
+    if publish_at <= datetime.now(UTC) + PUBLISH_NOTICE:
+        raise HTTPException(422, PUBLISH_NOTICE_MESSAGE)
+    try:
+        saved = scheduler.youtube.schedule_publish(db, row["youtube_id"], publish_at)
+    except (ValueError, SetupError, QuotaError) as e:
+        raise HTTPException(422, str(e)) from e
+    except Exception as e:
+        logging.getLogger(__name__).warning("Could not confirm the YouTube publish time", exc_info=True)
+        raise HTTPException(422, "Could not confirm the publish time. Check YouTube Studio before trying again.") from e
+    return {"publish_at": saved}
 
 
 @app.post("/api/numbers", status_code=202)

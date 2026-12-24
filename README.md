@@ -120,6 +120,9 @@ To copy the finished videos and the database to a folder: `docker compose cp bac
 - **A scene can't be drawn.** The Director repairs it. If that doesn't work, the scene next to it stays longer.
 - **An upload is cut off.** The retry looks for the video first, so nothing is uploaded twice.
 
+For an eligible private video, choose **Schedule on YouTube** in **Your reels** and enter a time in the studio’s timezone.
+YouTube publishes it even when the studio is offline. If you connected Google before this feature, run the sign-in command again to grant video editing permission.
+
 Uploads start out private (`YOUTUBE_PRIVACY` in `.env`), until you change that on the page. The page has no login, so it only
 opens on this computer, and other websites can't press its buttons.
 

@@ -16,10 +16,11 @@ from . import auto_publish, collection, example, library, pace, series, sources,
 from .agents import Agents, BadOutput
 from .config import Settings
 from .db import DB, now_iso
+from .errors import QuotaError
 from .instagram import Instagram
 from .media import captions, models, reel, sound, stage, voice
 from .schemas import Listing, Mistake, Reel, Rendered, Review, Scenes, Scouting, Script, Theme, Thing, Verdict
-from .youtube import YouTube
+from .youtube import FULL_QUEUE_MESSAGE, MAX_SCHEDULED, YouTube, scheduled_count
 
 log = logging.getLogger(__name__)
 BEATS = (6, 9)
@@ -591,15 +592,18 @@ class Production:
 
     async def schedule_automatic(self, spec: Reel) -> None:
         self.work("uploader", "Checking and uploading the private reel")
-        await asyncio.to_thread(auto_publish.verify_unique_file, self.db, spec.part_key)
-        await asyncio.to_thread(self.youtube.upload, self.db, spec, "private")
         youtube_id = self.db.one("SELECT youtube_id FROM videos WHERE part_key = ?", spec.part_key)["youtube_id"]
-
-        if previous := self.state.get("youtube_slot"):
+        previous = self.state.get("youtube_slot")
+        if previous and youtube_id:
             if await asyncio.to_thread(self.youtube.recover_schedule, self.db, youtube_id, datetime.fromisoformat(previous)):
                 self.done("uploader", "YouTube already accepted the reel")
                 return
 
+        if scheduled_count(self.db) >= MAX_SCHEDULED:
+            raise QuotaError(FULL_QUEUE_MESSAGE, wait_minutes=5)
+        await asyncio.to_thread(auto_publish.verify_unique_file, self.db, spec.part_key)
+        await asyncio.to_thread(self.youtube.upload, self.db, spec, "private")
+        youtube_id = self.db.one("SELECT youtube_id FROM videos WHERE part_key = ?", spec.part_key)["youtube_id"]
         slot = auto_publish.next_slot(self.db, datetime.now(self.settings.tz))
         self.keep(youtube_slot=slot.isoformat())
         confirmed = await asyncio.to_thread(self.youtube.schedule_publish, self.db, youtube_id, slot)

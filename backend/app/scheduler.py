@@ -16,7 +16,7 @@ from .instagram import Instagram
 from .media import piper_voice
 from .schemas import Lessons
 from .swarm import Production
-from .youtube import YouTube
+from .youtube import MAX_SCHEDULED, YouTube, scheduled_count
 
 log = logging.getLogger(__name__)
 TICK_SECONDS = 15
@@ -48,6 +48,7 @@ class Scheduler:
         self.wake, self.looked_at = asyncio.Event(), asyncio.Event()
         self.calendar_ready = False
         self.calendar_retry_at = None
+        self.publication_check_at = None
 
     async def forever(self) -> None:
         self.after_restart()
@@ -124,6 +125,8 @@ class Scheduler:
         await self.analytics(now)
         automatic = self.settings.youtube_auto_schedule and not self.settings.demo
         today = now.date().isoformat()
+        if automatic and self.calendar_ready:
+            await self.refresh_due_publications()
         for run in self.db.all("SELECT * FROM runs WHERE status IN ('running', 'retrying', 'waiting') ORDER BY id"):
             state = json.loads(run["state"])
             if automatic and run["kind"] != "automatic" and not state.get("keep_local") and not self.db.one(
@@ -152,9 +155,24 @@ class Scheduler:
         now = datetime.now(self.settings.tz)
         if last and last["status"] == "failed" and now - datetime.fromisoformat(last["finished_at"]) < timedelta(minutes=10):
             return
-        if await self.refresh_calendar():
+        if await self.refresh_calendar() and scheduled_count(self.db) < MAX_SCHEDULED:
             self.new_run("automatic")
             await self.attempt(self.db.one("SELECT * FROM runs WHERE kind = 'automatic' ORDER BY id DESC LIMIT 1"))
+
+    async def refresh_due_publications(self) -> None:
+        if not reached(self.publication_check_at):
+            return
+        if not self.db.one(
+            "SELECT 1 FROM videos WHERE youtube_id != '' AND youtube_publish_at != '' AND status != 'Removed from YouTube' "
+            "AND julianday(youtube_publish_at) <= julianday(?)",
+            now_iso(),
+        ):
+            return
+        self.publication_check_at = later(5)
+        try:
+            await asyncio.to_thread(self.youtube.refresh_due_publications, self.db)
+        except Exception as e:
+            log.warning("YouTube publication check failed: %s", e)
 
     async def refresh_calendar(self) -> bool:
         if self.calendar_ready or not reached(self.calendar_retry_at):

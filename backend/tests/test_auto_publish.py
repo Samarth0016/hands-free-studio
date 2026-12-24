@@ -101,3 +101,41 @@ def test_switching_on_automation_adopts_the_in_progress_reel(studio, monkeypatch
     asyncio.run(studio.tick())
     assert [(run["id"], run["kind"], run["state"]) for run in called] == [(old["id"], "automatic", old["state"])]
     assert studio.db.one("SELECT COUNT(*) AS n FROM runs")["n"] == 1
+
+
+def test_full_queue_waits_for_youtube_then_creates_only_one_replacement(studio, monkeypatch):  # noqa: F811
+    enable(studio)
+    studio.calendar_ready = True
+    now = datetime.now(studio.settings.tz)
+    for index in range(6):
+        when = now + timedelta(hours=index - 1)
+        studio.db.run(
+            "INSERT INTO videos (part_key, status, youtube_id, youtube_publish_at) VALUES (?, 'Uploaded (Private)', ?, ?)",
+            f"reel-{index}", f"yt{index}", when.isoformat(),
+        )
+    confirmed = False
+    started = []
+
+    def refresh_due(db):
+        if confirmed:
+            db.update("videos", "youtube_id", "yt0", status="Uploaded (Public)", youtube_publish_at="")
+
+    async def attempt(run):
+        started.append(run["id"])
+        studio.db.update("runs", "id", run["id"], status="done", finished_at=now.isoformat())
+        studio.db.run(
+            "INSERT INTO videos (part_key, status, youtube_id, youtube_publish_at) VALUES (?, 'Uploaded (Private)', ?, ?)",
+            "replacement", "new-yt", auto_publish.next_slot(studio.db, now).isoformat(),
+        )
+
+    monkeypatch.setattr(studio.youtube, "refresh_due_publications", refresh_due)
+    monkeypatch.setattr(studio, "attempt", attempt)
+    asyncio.run(studio.tick())
+    assert started == []
+
+    confirmed = True
+    studio.publication_check_at = None
+    asyncio.run(studio.tick())
+    asyncio.run(studio.tick())
+    assert len(started) == 1
+    assert studio.db.one("SELECT COUNT(*) AS total FROM videos WHERE youtube_publish_at != ''")["total"] == 6

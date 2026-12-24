@@ -121,7 +121,7 @@ To copy the finished videos and the database to a folder: `docker compose cp bac
 - **An upload is cut off.** The retry looks for the video first, so nothing is uploaded twice.
 
 Set `YOUTUBE_AUTO_SCHEDULE=1` to make series reels in the background and fill future YouTube slots at 9 AM, 6 PM and 9 PM in `TIMEZONE`.
-The studio works one reel at a time and keeps filling future slots while it has an internet connection and its providers can serve requests. It skips times that have already passed. This mode schedules on YouTube only and requires Google video editing permission.
+The studio works one reel at a time and keeps at most six videos scheduled on YouTube. Each confirmed release frees a slot for one replacement when the studio is online. It skips times that have already passed. This mode schedules on YouTube only and requires Google video editing permission.
 YouTube handles release after scheduling, including when the studio is offline.
 
 For an eligible private video, choose **Schedule on YouTube** in **Your reels** and enter a time in the studio’s timezone.

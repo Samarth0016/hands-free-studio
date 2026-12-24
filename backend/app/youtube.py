@@ -25,7 +25,17 @@ SCOPES = [f"https://www.googleapis.com/auth/{s}" for s in ("youtube.upload", "yo
 # A past publishAt makes a video public immediately. Leave time for YouTube to receive the update.
 PUBLISH_NOTICE = timedelta(minutes=1)
 PUBLISH_NOTICE_MESSAGE = "Choose a publish time at least one minute from now"
+MAX_SCHEDULED = 6
+FULL_QUEUE_MESSAGE = "Six videos are already scheduled on YouTube. The studio will wait for an opening."
 PRESERVED_STATUS = ("embeddable", "license", "publicStatsViewable", "selfDeclaredMadeForKids", "containsSyntheticMedia")
+
+
+def scheduled_count(db: DB, excluding: str = "") -> int:
+    return db.one(
+        "SELECT COUNT(DISTINCT youtube_id) AS total FROM videos "
+        "WHERE youtube_id != '' AND youtube_id != ? AND youtube_publish_at != '' AND status != 'Removed from YouTube'",
+        excluding,
+    )["total"]
 
 
 def can_schedule(settings: Settings) -> bool:
@@ -118,8 +128,10 @@ class YouTube:
         """Set the release time on YouTube without re-uploading or touching Instagram."""
         if self.settings.demo:
             raise ValueError("Connect YouTube in the live studio to schedule a reel")
-        youtube = self._service("youtube", "v3").videos()
         with self._status_lock:
+            if self.settings.youtube_auto_schedule and scheduled_count(db, excluding=youtube_id) >= MAX_SCHEDULED:
+                raise QuotaError(FULL_QUEUE_MESSAGE, wait_minutes=5)
+            youtube = self._service("youtube", "v3").videos()
             items = youtube.list(part="status", id=youtube_id).execute().get("items", [])
             if not items or items[0]["status"]["privacyStatus"] != "private":
                 raise ValueError("This video must be private on YouTube before it can be scheduled")
@@ -163,6 +175,26 @@ class YouTube:
                 db.update("videos", "youtube_id", youtube_id, status="Uploaded (Private)", youtube_publish_at=scheduled)
                 return True
             return False
+
+    @guarded
+    def refresh_due_publications(self, db: DB) -> None:
+        """Check due releases without reading analytics or counting a video as public early."""
+        with self._status_lock:
+            ids = [row["youtube_id"] for row in db.all(
+                "SELECT DISTINCT youtube_id FROM videos WHERE youtube_id != '' AND youtube_publish_at != '' "
+                "AND status != 'Removed from YouTube' AND julianday(youtube_publish_at) <= julianday(?)",
+                now_iso(),
+            )]
+            if not ids:
+                return
+            youtube = self._service("youtube", "v3").videos()
+            for start in range(0, len(ids), 50):
+                batch = ids[start:start + 50]
+                answer = youtube.list(part="status", id=",".join(batch)).execute()
+                for item in answer.get("items", []):
+                    visibility = item["status"]["privacyStatus"]
+                    db.update("videos", "youtube_id", item["id"], status=f"Uploaded ({visibility.title()})",
+                              youtube_publish_at=item["status"].get("publishAt", "") if visibility == "private" else "")
 
     def _insert(self, youtube, spec: Reel, video: str, visibility: str) -> str:
         request = youtube.videos().insert(

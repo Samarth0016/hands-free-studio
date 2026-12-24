@@ -4,9 +4,10 @@ import contextlib
 import json
 import logging
 from datetime import datetime, time, timedelta
+from functools import partial
 from pathlib import Path
 
-from . import auto_publish, collection, library, pace, prompts, view
+from . import auto_publish, collection, library, model_usage, pace, prompts, view
 from .agents import Agents
 from .config import Settings
 from .crew import AGENTS, WORKERS
@@ -44,7 +45,8 @@ class CantStart(Exception):
 class Scheduler:
     def __init__(self, db: DB, settings: Settings):
         self.db, self.settings = db, settings
-        self.agents, self.youtube, self.instagram = Agents(settings), YouTube(settings), Instagram(settings)
+        self.agents = Agents(settings, partial(model_usage.record, db, 'text'))
+        self.youtube, self.instagram = YouTube(settings), Instagram(settings)
         self.wake, self.looked_at = asyncio.Event(), asyncio.Event()
         self.calendar_ready = False
         self.calendar_retry_at = None

@@ -14,6 +14,7 @@ import numpy as np
 
 from .. import example
 from ..config import Settings
+from ..model_usage import Record
 from . import align, files, piper_voice
 from .ffmpeg import MediaError
 
@@ -38,7 +39,7 @@ class Narration:
 
 
 def narrate(lines: list[str], folder: Path, settings: Settings, emit: Emit, client: httpx.Client | None = None,
-            sleep: Callable[[float], None] = time.sleep) -> Narration:
+            sleep: Callable[[float], None] = time.sleep, *, record_usage: Record | None = None) -> Narration:
     if settings.demo:
         return Narration(example.VOICE, example.SECONDS, example.WORDS, "a recorded voice")
     path, times = folder / "voice.wav", folder / "voice.json"
@@ -50,7 +51,7 @@ def narrate(lines: list[str], folder: Path, settings: Settings, emit: Emit, clie
         with client or httpx.Client(timeout=httpx.Timeout(240, connect=20)) as http:
             for model in filter(None, map(str.strip, settings.gemini_voice_models.split(","))):
                 try:
-                    samples, rate = _ask_gemini(http, model, "\n".join(lines), settings, sleep)
+                    samples, rate = _ask_gemini(http, model, "\n".join(lines), settings, sleep, record_usage)
                     found = align.align(samples, rate, lines, settings)
                     if wrong := _wrong_line(found):
                         raise Unusable(f"it left the script in line {wrong}")
@@ -72,7 +73,8 @@ def _wrong_line(found: align.Alignment) -> int:
     return 0
 
 
-def _ask_gemini(http: httpx.Client, model: str, text: str, settings: Settings, sleep: Callable[[float], None]) -> tuple[np.ndarray, int]:
+def _ask_gemini(http: httpx.Client, model: str, text: str, settings: Settings, sleep: Callable[[float], None],
+                record_usage: Record | None = None) -> tuple[np.ndarray, int]:
     said = {"type": "text", "text": text, "annotations": [{"type": "speech_metadata", "style": settings.gemini_voice_style}]}
     body = {
         "model": model, "input": [{"type": "user_input", "content": [said]}], "response_format": {"type": "audio"},
@@ -80,6 +82,8 @@ def _ask_gemini(http: httpx.Client, model: str, text: str, settings: Settings, s
     }
     for wait in (*WAITS, 0):
         answer = http.post(URL, json=body, headers={"x-goog-api-key": settings.gemini_api_key})
+        if record_usage and (answer.is_success or answer.status_code == 429):
+            record_usage(model, answer.status_code == 429)
         if answer.status_code < 400:
             return _sound_in(answer.json())
         if (answer.status_code < 500 and answer.status_code != 429) or "PerDay" in answer.text or not wait:

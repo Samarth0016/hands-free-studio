@@ -135,7 +135,7 @@ def studio(tmp_path, monkeypatch):
             (folder / f"{t.uid}.glb").write_bytes(b"x")
         return found
 
-    monkeypatch.setattr(swarm.voice, "narrate", lambda *_: Narration(example.VOICE, example.SECONDS, example.WORDS, "Charon"))
+    monkeypatch.setattr(swarm.voice, "narrate", lambda *_, **__: Narration(example.VOICE, example.SECONDS, example.WORDS, "Charon"))
     monkeypatch.setattr(swarm.collection, "offer", offer)
     monkeypatch.setattr(swarm.collection, "bring", lambda things, _: s.brought.update(t.id for t in things))
     monkeypatch.setattr(swarm.collection.stage, "portraits", lambda things, _: {t.id: Portrait(t.id, image=b"x", size=[1, 1, 1], parts=["handle"]) for t in things})

@@ -45,12 +45,18 @@ export interface Reel {
   poster: string
 }
 
+export interface ModelActivity {
+  latest: Partial<Record<'text' | 'speech', string>>
+  models: { mode: 'text' | 'speech'; model: string; responses: number; limited: number }[]
+}
+
 export interface AppState {
   now: string
   timezone: string
   demo: boolean
   instagram_enabled?: boolean
   youtube_auto_schedule?: boolean
+  model_usage?: ModelActivity | null
   channel: { name: string; handle: string }
   /** Who can see new reels. */
   visibility: Visibility

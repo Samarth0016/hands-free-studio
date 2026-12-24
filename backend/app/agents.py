@@ -24,6 +24,7 @@ from pydantic import BaseModel
 
 from .config import Settings
 from .errors import NO_CONNECTION, QuotaError, SetupError
+from .model_usage import Record
 
 log = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
@@ -52,6 +53,24 @@ class ProductionRules(AgentMiddleware):
             if self.tries == TRIES:
                 raise RuntimeError(f"No usable answer after {TRIES} tries: {e}") from e
             return {"messages": [HumanMessage(f"This can't be produced yet: {e}. Return the full corrected version.")], "jump_to": "model"}
+
+
+class RecordModelUsage(AgentMiddleware):
+    def __init__(self, record: Record):
+        self.record = record
+
+    async def awrap_model_call(self, request, handler):
+        # Inside the fallback and retry middleware, request.model is the actual provider invoked.
+        model = getattr(request.model, "model", None) or getattr(request.model, "model_name", None)
+        try:
+            response = await handler(request)
+        except ModelRateLimitError:
+            if model:
+                self.record(model, True)
+            raise
+        if model:
+            self.record(model, False)
+        return response
 
 
 def _used_up(error: Exception) -> bool:
@@ -84,8 +103,9 @@ def _try_next_model(error: Exception) -> bool:
 
 
 class Agents:
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings, record_usage: Record | None = None):
         self.settings = settings
+        self.record_usage = record_usage
 
     def models(self, fast: bool) -> list[BaseChatModel]:
         """The model to use, then the ones that can take over."""
@@ -113,6 +133,8 @@ class Agents:
         if others:
             middleware.append(ModelFallbackMiddleware(*others, fallback_on=_try_next_model))
         middleware.append(ModelRetryMiddleware(max_retries=TRIES - 1, retry_on=_try_again, on_failure="error", initial_delay=8, max_delay=60))
+        if self.record_usage:
+            middleware.append(RecordModelUsage(self.record_usage))
         agent = create_agent(first, system_prompt=system, response_format=ProviderStrategy(shape, strict=True), middleware=middleware)
         try:
             result = await agent.ainvoke({"messages": [HumanMessage(task)]})

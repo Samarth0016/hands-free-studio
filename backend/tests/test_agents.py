@@ -2,11 +2,15 @@
 import asyncio
 import json
 import threading
+from datetime import UTC, datetime
+from functools import partial
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
+from app import model_usage
 from app.agents import Agents, BadOutput
 from app.config import Settings
+from app.db import DB
 from app.errors import QuotaError, SetupError, pause
 from app.schemas import Lessons, Listing, Review, Scenes, Scouting, Script
 from langchain.agents.structured_output import ProviderStrategy
@@ -189,3 +193,18 @@ def test_openai_account_problems_pause_the_run(server, status, code, text):
     with pytest.raises(SetupError, match=text):
         ask(openai_api_key="k")
     assert len(server.seen) == 1
+
+
+def test_usage_records_the_rate_limited_model_and_the_fallback_that_answered(server, tmp_path):
+    server.answers = [limit("PerDay"), (200, GOOD)]
+    db = DB(tmp_path / "usage.db")
+    settings = Settings(_env_file=None, gemini_api_key="k", gemini_models=MODELS)
+    agents = Agents(settings, partial(model_usage.record, db, "text"))
+
+    assert asyncio.run(agents.ask("the prompt", "the task", Lessons)).next_experiment == "b"
+    activity = model_usage.snapshot(db, datetime.now(UTC))
+    assert activity["latest"] == {"text": "second"}
+    assert activity["models"] == [
+        {"mode": "text", "model": "second", "responses": 1, "limited": 0},
+        {"mode": "text", "model": "first", "responses": 0, "limited": 1},
+    ]

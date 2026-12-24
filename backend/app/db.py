@@ -19,6 +19,9 @@ CREATE TABLE IF NOT EXISTS videos (
 CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, ts TEXT, agent TEXT, level TEXT, message TEXT);
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS things (id TEXT PRIMARY KEY, spec TEXT, used_at TEXT);
+CREATE TABLE IF NOT EXISTS model_usage (
+  day TEXT, mode TEXT, model TEXT, responses INTEGER NOT NULL, limited INTEGER NOT NULL, last_response TEXT NOT NULL,
+  PRIMARY KEY (day, mode, model));
 """
 
 # Videos used to be filed in Google Drive and a Google Sheet too.

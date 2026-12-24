@@ -10,9 +10,10 @@ import logging
 import re
 from collections.abc import Awaitable, Callable
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 
-from . import auto_publish, collection, example, library, pace, series, sources, stock
+from . import auto_publish, collection, example, library, model_usage, pace, series, sources, stock
 from .agents import Agents, BadOutput
 from .config import Settings
 from .db import DB, now_iso
@@ -339,7 +340,10 @@ class Production:
             self.keep(handle=await asyncio.to_thread(self.youtube.handle))
         beats = self.script.beats
         self.work("voice", "Recording the voice")
-        self.narration = await asyncio.to_thread(voice.narrate, [b.line for b in beats], self.folder, self.settings, self.emit)
+        self.narration = await asyncio.to_thread(
+            voice.narrate, [b.line for b in beats], self.folder, self.settings, self.emit,
+            record_usage=partial(model_usage.record, self.db, "speech"),
+        )
         self.timeline = reel.timeline([(b.line, b.display) for b in beats], self.narration.words, self.narration.duration, self.state["handle"])
         text = f"Read {self.narration.duration:.0f} seconds with {self.narration.speaker}"
         if self.state.get("read") == text:

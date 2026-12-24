@@ -4,7 +4,7 @@ import re
 from datetime import datetime, time, timedelta
 from pathlib import Path
 
-from . import auto_publish, library, pace, series
+from . import auto_publish, library, model_usage, pace, series
 from .config import Settings
 from .db import DB
 from .youtube import can_schedule
@@ -111,6 +111,7 @@ def state(db: DB, settings: Settings) -> dict:
         "series": series.view(db, settings, json.loads(run["state"]) if run and not run["finished_at"] else {}),
         "missing": missing(settings),
         "youtube_auto_schedule": automatic,
+        "model_usage": model_usage.snapshot(db, now) if not settings.demo else None,
         "next_reel": (future or auto_publish.next_slot(db, now)).isoformat() if automatic else next_reel(settings.production_time, now, bool(made_today)),
         "usual_minutes": pace.estimate({}, db.get("pace", {}), 0)[1],
         "run": run_view(run, db, settings) if run else None,

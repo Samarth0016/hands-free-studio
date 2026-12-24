@@ -120,6 +120,10 @@ To copy the finished videos and the database to a folder: `docker compose cp bac
 - **A scene can't be drawn.** The Director repairs it. If that doesn't work, the scene next to it stays longer.
 - **An upload is cut off.** The retry looks for the video first, so nothing is uploaded twice.
 
+Set `YOUTUBE_AUTO_SCHEDULE=1` to make series reels in the background and fill future YouTube slots at 9 AM, 6 PM and 9 PM in `TIMEZONE`.
+The studio works one reel at a time and keeps filling future slots while it has an internet connection and its providers can serve requests. It skips times that have already passed. This mode schedules on YouTube only and requires Google video editing permission.
+YouTube handles release after scheduling, including when the studio is offline.
+
 For an eligible private video, choose **Schedule on YouTube** in **Your reels** and enter a time in the studio’s timezone.
 YouTube publishes it even when the studio is offline. If you connected Google before this feature, run the sign-in command again to grant video editing permission.
 

@@ -16,14 +16,14 @@ export interface Moment {
 
 const FRESH_HOURS = 12
 
-export function say({ run, missing, demo, instagram_enabled, visibility, series, usual_minutes, next_reel }: AppState, clock: Clock): Moment {
-  const create = demo ? 'Create a demo reel' : visibility === 'public' ? 'Create & publish' : 'Create & upload'
+export function say({ run, missing, demo, instagram_enabled, youtube_auto_schedule, visibility, series, usual_minutes, next_reel }: AppState, clock: Clock): Moment {
+  const create = youtube_auto_schedule ? '' : demo ? 'Create a demo reel' : visibility === 'public' ? 'Create & publish' : 'Create & upload'
   const next = clock.when(next_reel)
   const place = series ? `Reel ${series.reel} of ${series.of} in ${series.name}.` : 'The first one of a new series.'
   const idle: Moment = {
     mood: 'curious',
     headline: `Next reel ${next}`,
-    text: `${place} Want it now? It takes about ${usual_minutes} minutes.`,
+    text: youtube_auto_schedule ? 'The studio makes and schedules reels in the background.' : `${place} Want it now? It takes about ${usual_minutes} minutes.`,
     button: create,
     making: false,
   }
@@ -52,7 +52,7 @@ export function say({ run, missing, demo, instagram_enabled, visibility, series,
       mood: 'asleep',
       headline: `Paused. Next try ${sameDay(run.goes_on_at, clock)}`,
       text: `${run.problem ? stop(run.problem) : 'Something outside the studio has to work again first.'} It goes on by itself.`,
-      button: 'Go on now',
+      button: youtube_auto_schedule ? '' : 'Go on now',
     }
   }
   if (run?.status === 'retrying') {
@@ -61,9 +61,10 @@ export function say({ run, missing, demo, instagram_enabled, visibility, series,
       mood: 'worried',
       headline: `That didn’t work. Next try ${sameDay(run.goes_on_at, clock)}`,
       text: `${run.problem ? `${stop(run.problem)} ` : ''}It goes on by itself.`,
-      button: 'Try now',
+      button: youtube_auto_schedule ? '' : 'Try now',
     }
   }
+  if (youtube_auto_schedule) return idle
   if (!run?.finished_at || clock.hoursSince(run.finished_at) > FRESH_HOURS) return idle
   if (run.status === 'failed') {
     return {

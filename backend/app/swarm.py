@@ -12,7 +12,7 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime
 from pathlib import Path
 
-from . import collection, example, library, pace, series, sources, stock
+from . import auto_publish, collection, example, library, pace, series, sources, stock
 from .agents import Agents, BadOutput
 from .config import Settings
 from .db import DB, now_iso
@@ -200,9 +200,15 @@ class Production:
                       "last_reels": library.last_reels(self.db), "lessons": self.db.get("lessons", "No lessons yet.")}
         self.work("scout", f"Looking for {count} questions")
 
+        used = auto_publish.existing_topics(self.db) if self.run["kind"] == "automatic" else set()
+
         def check(found: Scouting) -> None:
             if len(found.ideas) < count:
                 raise BadOutput(f"{count} questions are needed, not {len(found.ideas)}")
+            if self.run["kind"] == "automatic":
+                keys = [auto_publish.normalized(idea.question) for idea in found.ideas]
+                if len(set(keys)) != len(keys) or used.intersection(keys):
+                    raise BadOutput("Choose distinct questions that have not already been used")
 
         found = await self.agents.ask(self.prompt("scout"), (
             f"Today is {datetime.now(self.settings.tz):%A, %d %B %Y}.\n\nThe series that is running: “{theme.name}”, reel {len(earlier) + 1} of about {self.settings.series_length}\n"
@@ -513,6 +519,9 @@ class Production:
         if "series" in self.state and "episode" not in self.state:
             self.keep(episode=len(series.reels(self.db, self.state["series"]["name"])) + 1)
         spec = self.spec()
+        if self.run["kind"] == "automatic" and not self.db.one("SELECT 1 FROM videos WHERE part_key = ?", spec.part_key):
+            if auto_publish.normalized(spec.topic) in auto_publish.existing_topics(self.db):
+                raise auto_publish.DuplicateReel("This reel’s question was already used. It was skipped.")
         self.db.run("INSERT OR IGNORE INTO videos (part_key, run_id, spec, status, created_at) VALUES (?, ?, ?, 'Rendering', ?)",
                     spec.part_key, self.run["id"], spec.model_dump_json(), now_iso())
 
@@ -562,8 +571,11 @@ class Production:
             self.done("uploader", "The finished reel is available in Your reels")
             return
 
-        visibility = library.visibility(self.db, self.settings)
         spec = self.spec()
+        if self.run["kind"] == "automatic":
+            return await self.schedule_automatic(spec)
+
+        visibility = library.visibility(self.db, self.settings)
         self.work("uploader", "Uploading to YouTube")
         await asyncio.to_thread(self.youtube.upload, self.db, spec, visibility)
         if self.settings.demo:
@@ -576,6 +588,22 @@ class Production:
         where = "YouTube and Instagram" if ig_uploaded else "YouTube"
         msg = f"The reel is on {where} ({visibility} on YouTube)" if ig_uploaded else f"The reel is on YouTube as {visibility}"
         self.done("uploader", msg)
+
+    async def schedule_automatic(self, spec: Reel) -> None:
+        self.work("uploader", "Checking and uploading the private reel")
+        await asyncio.to_thread(auto_publish.verify_unique_file, self.db, spec.part_key)
+        await asyncio.to_thread(self.youtube.upload, self.db, spec, "private")
+        youtube_id = self.db.one("SELECT youtube_id FROM videos WHERE part_key = ?", spec.part_key)["youtube_id"]
+
+        if previous := self.state.get("youtube_slot"):
+            if await asyncio.to_thread(self.youtube.recover_schedule, self.db, youtube_id, datetime.fromisoformat(previous)):
+                self.done("uploader", "YouTube already accepted the reel")
+                return
+
+        slot = auto_publish.next_slot(self.db, datetime.now(self.settings.tz))
+        self.keep(youtube_slot=slot.isoformat())
+        confirmed = await asyncio.to_thread(self.youtube.schedule_publish, self.db, youtube_id, slot)
+        self.done("uploader", f"Scheduled on YouTube for {confirmed}")
 
     def work(self, agent: str, message: str) -> None:
         self.db.crew(agent, "working", message)

@@ -4,9 +4,10 @@ import re
 from datetime import datetime, time, timedelta
 from pathlib import Path
 
-from . import library, pace, series
+from . import auto_publish, library, pace, series
 from .config import Settings
 from .db import DB
+from .youtube import can_schedule
 
 NEWEST = 60  # reels on the page
 
@@ -22,7 +23,9 @@ def missing(settings: Settings) -> list[dict]:
         (client and settings.google_token_path.is_file(), "YouTube sign-in",
          "Run: docker compose run --rm --service-ports signin" if client else "Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env"),
     ) if not ok]
-    if ig_partial:
+    if settings.youtube_auto_schedule and client and settings.google_token_path.is_file() and not can_schedule(settings):
+        items.append({"label": "YouTube editing permission", "hint": "Run: docker compose run --rm --service-ports signin"})
+    if ig_partial and not settings.youtube_auto_schedule:
         items.append({
             "label": "Instagram setup",
             "hint": "Set both INSTAGRAM_ACCESS_TOKEN and INSTAGRAM_ACCOUNT_ID in .env (or leave both blank to skip Instagram)",
@@ -97,6 +100,8 @@ def state(db: DB, settings: Settings) -> dict:
     # Runs from the time of the stories have no clock, and nobody needs to hear about them any more.
     run = db.one("SELECT * FROM runs WHERE finished_at IS NULL OR state LIKE '%\"clock\"%' ORDER BY status = 'running' DESC, id DESC LIMIT 1")
     made_today = db.one("SELECT id FROM runs WHERE kind = 'daily' AND date = ?", now.date().isoformat())
+    automatic = settings.youtube_auto_schedule and not settings.demo
+    future = min((slot for slot in auto_publish.booked_slots(db) if slot > now), default=None) if automatic else None
     finished = "(youtube_id != '' AND status != 'Removed from YouTube') OR status IN ('Rendered', 'Demo, not uploaded')"
     return {
         "now": now.isoformat(timespec="seconds"), "timezone": settings.timezone, "demo": settings.demo,
@@ -105,7 +110,9 @@ def state(db: DB, settings: Settings) -> dict:
         "visibility": library.visibility(db, settings),
         "series": series.view(db, settings, json.loads(run["state"]) if run and not run["finished_at"] else {}),
         "missing": missing(settings),
-        "next_reel": next_reel(settings.production_time, now, bool(made_today)), "usual_minutes": pace.estimate({}, db.get("pace", {}), 0)[1],
+        "youtube_auto_schedule": automatic,
+        "next_reel": (future or auto_publish.next_slot(db, now)).isoformat() if automatic else next_reel(settings.production_time, now, bool(made_today)),
+        "usual_minutes": pace.estimate({}, db.get("pace", {}), 0)[1],
         "run": run_view(run, db, settings) if run else None,
         "reels": [video_view(r) for r in db.all(f"SELECT * FROM videos WHERE {finished} ORDER BY created_at DESC, part_key DESC LIMIT {NEWEST}")],
         "totals": db.one(f"SELECT COUNT(*) AS reels, COALESCE(SUM(views), 0) AS views FROM videos WHERE {finished}"),

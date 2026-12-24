@@ -50,6 +50,7 @@ export interface AppState {
   timezone: string
   demo: boolean
   instagram_enabled?: boolean
+  youtube_auto_schedule?: boolean
   channel: { name: string; handle: string }
   /** Who can see new reels. */
   visibility: Visibility

@@ -39,6 +39,7 @@ class Settings(BaseSettings):
 
     google_client_id: str = ""
     google_client_secret: str = ""
+    youtube_auto_schedule: bool = False
     youtube_privacy: str = "private"
     youtube_category_id: str = "27"  # Education
 

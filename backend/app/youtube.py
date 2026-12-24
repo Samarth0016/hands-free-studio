@@ -28,6 +28,14 @@ PUBLISH_NOTICE_MESSAGE = "Choose a publish time at least one minute from now"
 PRESERVED_STATUS = ("embeddable", "license", "publicStatsViewable", "selfDeclaredMadeForKids", "containsSyntheticMedia")
 
 
+def can_schedule(settings: Settings) -> bool:
+    try:
+        scopes = json.loads(settings.google_token_path.read_text()).get("scopes", [])
+    except (OSError, ValueError):
+        return False
+    return any(scope in scopes for scope in ("https://www.googleapis.com/auth/youtube.force-ssl", "https://www.googleapis.com/auth/youtube"))
+
+
 def explain(error: HttpError) -> Exception:
     try:
         reason = json.loads(error.content)["error"]["errors"][0]["reason"]
@@ -121,6 +129,11 @@ class YouTube:
                 raise ValueError(PUBLISH_NOTICE_MESSAGE)
             if current.get("publishAt") and datetime.fromisoformat(current["publishAt"]) <= soon:
                 raise ValueError("The existing publish time is too close to change here. Check the video in YouTube Studio.")
+            if self.settings.youtube_auto_schedule and db.one(
+                "SELECT 1 FROM videos WHERE youtube_id != ? AND status != 'Removed from YouTube' AND julianday(youtube_publish_at) = julianday(?)",
+                youtube_id, publish_at.isoformat(),
+            ):
+                raise ValueError("Another video already has this YouTube publish time")
             status = {key: current[key] for key in PRESERVED_STATUS if key in current}
             status.update(privacyStatus="private", publishAt=publish_at.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z"))
             confirmed = youtube.update(part="status", body={"id": youtube_id, "status": status}).execute().get("status", {})
@@ -129,6 +142,27 @@ class YouTube:
             saved = confirmed["publishAt"]
             db.update("videos", "youtube_id", youtube_id, status="Uploaded (Private)", youtube_publish_at=saved)
             return saved
+
+    @guarded
+    def recover_schedule(self, db: DB, youtube_id: str, requested: datetime) -> bool:
+        """After an interrupted update, check if YouTube already scheduled or released the same video."""
+        youtube = self._service("youtube", "v3").videos()
+        with self._status_lock:
+            items = youtube.list(part="status", id=youtube_id).execute().get("items", [])
+            if not items:
+                raise ValueError("The uploaded video could not be found on YouTube")
+            current = items[0]["status"]
+            visibility = current["privacyStatus"]
+            scheduled = current.get("publishAt")
+            if visibility == "public":
+                if requested > datetime.now(UTC):
+                    raise ValueError("The attempted schedule could not be recovered because the video is already public")
+                db.update("videos", "youtube_id", youtube_id, status="Uploaded (Public)", youtube_publish_at="")
+                return True
+            if visibility == "private" and scheduled:
+                db.update("videos", "youtube_id", youtube_id, status="Uploaded (Private)", youtube_publish_at=scheduled)
+                return True
+            return False
 
     def _insert(self, youtube, spec: Reel, video: str, visibility: str) -> str:
         request = youtube.videos().insert(

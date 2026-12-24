@@ -6,7 +6,7 @@ import logging
 from datetime import datetime, time, timedelta
 from pathlib import Path
 
-from . import collection, library, pace, prompts, view
+from . import auto_publish, collection, library, pace, prompts, view
 from .agents import Agents
 from .config import Settings
 from .crew import AGENTS, WORKERS
@@ -46,6 +46,8 @@ class Scheduler:
         self.db, self.settings = db, settings
         self.agents, self.youtube, self.instagram = Agents(settings), YouTube(settings), Instagram(settings)
         self.wake, self.looked_at = asyncio.Event(), asyncio.Event()
+        self.calendar_ready = False
+        self.calendar_retry_at = None
 
     async def forever(self) -> None:
         self.after_restart()
@@ -91,6 +93,8 @@ class Scheduler:
 
     def make_now(self) -> None:
         """The button: a new reel from question to YouTube, or another go at one that is paused."""
+        if self.settings.youtube_auto_schedule and not self.settings.demo:
+            raise CantStart("The studio is creating and scheduling reels automatically")
         if missing := view.missing(self.settings):
             raise CantStart(f"Set up {', '.join(m['label'] for m in missing)} first")
         open_runs = self.db.all("SELECT status FROM runs WHERE status IN ('running', 'retrying', 'waiting')")
@@ -118,16 +122,51 @@ class Scheduler:
     async def tick(self) -> None:
         now = datetime.now(self.settings.tz)
         await self.analytics(now)
+        automatic = self.settings.youtube_auto_schedule and not self.settings.demo
         today = now.date().isoformat()
         for run in self.db.all("SELECT * FROM runs WHERE status IN ('running', 'retrying', 'waiting') ORDER BY id"):
             state = json.loads(run["state"])
-            if run["date"] < today and "script" not in state and not state.get("keep_local"):
+            if automatic and run["kind"] != "automatic" and not state.get("keep_local") and not self.db.one(
+                "SELECT 1 FROM videos WHERE run_id = ? AND (youtube_tried OR youtube_id != '' OR instagram_id != '')", run["id"],
+            ):
+                # Reuse work that has not started posting when switching the studio to automatic scheduling.
+                self.db.update("runs", "id", run["id"], kind="automatic")
+                run["kind"] = "automatic"
+            if run["kind"] == "automatic":
+                if not automatic or view.missing(self.settings) or not await self.refresh_calendar():
+                    continue
+            elif run["date"] < today and "script" not in state and not state.get("keep_local"):
                 self.close(run, "A new day started before this run had a script")
-            else:
-                await self.attempt(run)
-        if self.production_due(now):
+                continue
+            await self.attempt(run)
+        if automatic:
+            await self.fill_calendar()
+        elif self.production_due(now):
             self.new_run("daily")
             await self.attempt(self.db.one("SELECT * FROM runs WHERE kind = 'daily' AND date = ?", today))
+
+    async def fill_calendar(self) -> None:
+        if self.db.one("SELECT 1 FROM runs WHERE status IN ('running', 'retrying', 'waiting')") or view.missing(self.settings):
+            return
+        last = self.db.one("SELECT status, finished_at FROM runs WHERE kind = 'automatic' ORDER BY id DESC LIMIT 1")
+        now = datetime.now(self.settings.tz)
+        if last and last["status"] == "failed" and now - datetime.fromisoformat(last["finished_at"]) < timedelta(minutes=10):
+            return
+        if await self.refresh_calendar():
+            self.new_run("automatic")
+            await self.attempt(self.db.one("SELECT * FROM runs WHERE kind = 'automatic' ORDER BY id DESC LIMIT 1"))
+
+    async def refresh_calendar(self) -> bool:
+        if self.calendar_ready or not reached(self.calendar_retry_at):
+            return self.calendar_ready
+        try:
+            await asyncio.to_thread(self.youtube.sync_numbers, self.db)
+        except Exception as e:
+            self.calendar_retry_at = later(5)
+            self.db.event("uploader", f"Waiting to read the YouTube schedule: {e}", "warn")
+            return False
+        self.calendar_ready = True
+        return True
 
     # --- production ---
 
@@ -143,7 +182,8 @@ class Scheduler:
         if not reached(run["next_attempt_at"]) and not self.signed_in_since(state.get("paused_at")):
             return
         # A pause is not a failure, so it does not use up an attempt.
-        number = run["attempt"] if run["status"] == "waiting" else run["attempt"] + 1
+        resuming = run["status"] == "waiting" or (run["kind"] == "automatic" and run["status"] == "running" and run["attempt"])
+        number = run["attempt"] if resuming else run["attempt"] + 1
         if number > self.settings.max_attempts:
             return self.close(run, run["error"] or "The run kept being interrupted")
         self.db.update("runs", "id", run["id"], status="running", attempt=number, next_attempt_at=None, error="")
@@ -154,6 +194,10 @@ class Scheduler:
             production.keep(prompts=prompts.snapshot(self.db))
         try:
             await production.produce()
+        except auto_publish.DuplicateReel as e:
+            self.db.run("UPDATE videos SET status = 'Not finished' WHERE run_id = ? AND youtube_id = ''", run["id"])
+            self.stop_crew("failed", str(e))
+            return self.close(run, str(e))
         except Exception as e:
             production.keep(clock=pace.stop(production.state.get("clock", {})))
             if waiting := pause(e):
